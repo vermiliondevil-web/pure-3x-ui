@@ -224,10 +224,17 @@ var defaultValueMap = map[string]string{
 	"pia":                         "",
 	"externalTrafficInformEnable": "false",
 	"externalTrafficInformURI":    "",
-	"restartXrayOnClientDisable":  "true",
-	"xrayOutboundTestUrl":         "https://www.google.com/generate_204",
-	"panelOutbound":               "",
-	"devChannelEnable":            "false",
+
+	externalTrafficInformIntervalKey: "5",
+
+	"restartXrayOnClientDisable": "true",
+
+	restartOnDepletedKey: "",
+	nodeFetchTimeoutKey:  "4",
+
+	"xrayOutboundTestUrl": "https://www.google.com/generate_204",
+	"panelOutbound":       "",
+	"devChannelEnable":    "false",
 
 	// LDAP defaults
 	"ldapEnable":             "false",
@@ -314,7 +321,8 @@ func (s *SettingService) GetAllSetting() (*entity.AllSetting, error) {
 		var found bool
 		var field reflect.StructField
 		for _, f := range fields {
-			if f.Tag.Get("json") == key {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == key {
 				field = f
 				found = true
 				break
@@ -338,6 +346,14 @@ func (s *SettingService) GetAllSetting() (*entity.AllSetting, error) {
 			fieldV.SetString(value)
 		case bool:
 			fieldV.SetBool(effectiveSettingValue(key, value) == "true")
+		case *bool:
+			if value != "" {
+				flag, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
+				}
+				fieldV.Set(reflect.ValueOf(&flag))
+			}
 		default:
 			return common.NewErrorf("unknown field %v type %v", key, t)
 		}
@@ -368,6 +384,9 @@ func (s *SettingService) GetAllSetting() (*entity.AllSetting, error) {
 		allSetting.SubProfileMode = ""
 	}
 	allSetting.SubProfileMode = effectiveSubProfileMode(allSetting.SubProfileMode, allSetting.SubProfileUrl)
+	if allSetting.RestartOnClientDepleted == nil {
+		allSetting.RestartOnClientDepleted = new(allSetting.RestartXrayOnClientDisable)
+	}
 	return allSetting, nil
 }
 
@@ -1758,6 +1777,12 @@ type SecretClears struct {
 
 func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears SecretClears) error {
 	preserveTrafficSelection := allSetting.NetworkTrafficMode == ""
+	if seconds := allSetting.TrafficInformInterval; seconds != 0 && !validExternalTrafficInformInterval(seconds) {
+		return errors.New("external traffic inform interval must be between 5 and 3600 seconds")
+	}
+	if seconds := allSetting.NodeTrafficFetchTimeout; seconds != 0 && (seconds < 1 || seconds > 30) {
+		return errors.New("node traffic fetch timeout must be between 1 and 30 seconds")
+	}
 	if err := validateNetworkTrafficSettings(allSetting); err != nil {
 		return err
 	}
@@ -1834,13 +1859,21 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 			return err
 		}
 		for _, field := range fields {
-			key := field.Tag.Get("json")
+			key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 			// Older clients omit this pair; skipping its writes also preserves
 			// explicit selections committed concurrently with an unrelated save.
 			if preserveTrafficSelection && (key == "networkTrafficMode" || key == "networkTrafficInterface") {
 				continue
 			}
+			if (key == externalTrafficInformIntervalKey && allSetting.TrafficInformInterval == 0) ||
+				(key == restartOnDepletedKey && allSetting.RestartOnClientDepleted == nil) ||
+				(key == nodeFetchTimeoutKey && allSetting.NodeTrafficFetchTimeout == 0) {
+				continue
+			}
 			fieldV := v.FieldByName(field.Name)
+			if key == restartOnDepletedKey {
+				fieldV = fieldV.Elem()
+			}
 			value := fmt.Sprint(fieldV.Interface())
 			if st, ok := byKey[key]; ok {
 				if st.Value == value {
@@ -1956,13 +1989,14 @@ func (s *SettingService) preserveRedactedSecrets(allSetting *entity.AllSetting, 
 }
 
 func validateSettingsURLs(allSetting *entity.AllSetting) error {
-	if allSetting.ExternalTrafficInformURI != "" {
-		u, err := SanitizeHTTPURL(allSetting.ExternalTrafficInformURI)
-		if err != nil {
-			return common.NewError("external traffic inform URI is invalid:", err)
-		}
-		allSetting.ExternalTrafficInformURI = u
+	informURI, err := SanitizeHTTPURL(allSetting.ExternalTrafficInformURI)
+	if err != nil {
+		return common.NewError("external traffic inform URI is invalid:", err)
 	}
+	if allSetting.ExternalTrafficInformEnable && informURI == "" {
+		return errors.New("external traffic inform URI is required when enabled")
+	}
+	allSetting.ExternalTrafficInformURI = informURI
 	if allSetting.TgBotAPIServer != "" {
 		u, err := SanitizeHTTPURL(allSetting.TgBotAPIServer)
 		if err != nil {
@@ -2184,8 +2218,12 @@ xrayTemplateConfig) are excluded structurally rather than by deny-list.
 func (s *SettingService) GetFactoryDefaults() map[string]string {
 	result := make(map[string]string)
 	for _, field := range reflect_util.GetFields(reflect.TypeFor[entity.AllSetting]()) {
-		key := field.Tag.Get("json")
+		key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if key == "" || factoryDefaultSecretKeys[key] {
+			continue
+		}
+		if key == restartOnDepletedKey {
+			result[key] = defaultValueMap["restartXrayOnClientDisable"]
 			continue
 		}
 		if value, ok := defaultValueMap[key]; ok {

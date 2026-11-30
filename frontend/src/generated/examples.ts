@@ -15,6 +15,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "expireDiff": 0,
     "externalSubUserAgent": "",
     "externalTrafficInformEnable": false,
+    "externalTrafficInformInterval": 5,
     "externalTrafficInformURI": "",
     "happLinkEnable": false,
     "ipLimitAllowlist": "",
@@ -43,6 +44,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "networkTrafficInterface": "eth0",
     "networkTrafficMode": "legacy",
     "nodeDownThreshold": 1,
+    "nodeTrafficFetchTimeout": 4,
     "outboundDownThreshold": 1,
     "pageSize": 0,
     "panelOutbound": "",
@@ -52,6 +54,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "publicIpv6Override": "",
     "realityScanCandidates": "",
     "remarkTemplate": "",
+    "restartXrayOnClientDepleted": null,
     "restartXrayOnClientDisable": false,
     "sessionMaxAge": 1,
     "smtpCpu": 0,
@@ -217,6 +220,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "expireDiff": 0,
     "externalSubUserAgent": "",
     "externalTrafficInformEnable": false,
+    "externalTrafficInformInterval": 5,
     "externalTrafficInformURI": "",
     "happLinkEnable": false,
     "hasApiToken": false,
@@ -255,6 +259,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "networkTrafficInterface": "eth0",
     "networkTrafficMode": "legacy",
     "nodeDownThreshold": 1,
+    "nodeTrafficFetchTimeout": 4,
     "outboundDownThreshold": 1,
     "pageSize": 0,
     "panelOutbound": "",
@@ -264,6 +269,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "publicIpv6Override": "",
     "realityScanCandidates": "",
     "remarkTemplate": "",
+    "restartXrayOnClientDepleted": null,
     "restartXrayOnClientDisable": false,
     "sessionMaxAge": 1,
     "smtpCpu": 0,
@@ -1178,6 +1184,27 @@ export const EXAMPLES: Record<string, unknown> = {
     "xrayState": "",
     "xrayVersion": "25.10.31"
   },
+  "NodeClientTraffic": {
+    "down": 2097152,
+    "email": "user1",
+    "enable": true,
+    "expiryTime": 1735689600000,
+    "id": 14825,
+    "inboundId": 1,
+    "lastOnline": 1735680000000,
+    "reset": 0,
+    "resetCount": 0,
+    "resetDay": 0,
+    "resetMax": 0,
+    "resetWeekday": 0,
+    "total": 10737418240,
+    "up": 1048576
+  },
+  "NodeInboundTraffic": {
+    "down": 0,
+    "id": 1,
+    "up": 0
+  },
   "NodeMutationRequest": {
     "address": "",
     "allowPrivateAddress": false,
@@ -1198,6 +1225,57 @@ export const EXAMPLES: Record<string, unknown> = {
     "scheme": "http",
     "tlsVerifyMode": "verify"
   },
+  "NodeSnapshotAttachment": {
+    "email": "user1",
+    "inboundId": 1
+  },
+  "NodeSnapshotStructure": {
+    "attachments": [
+      {
+        "email": "user1",
+        "inboundId": 1
+      }
+    ],
+    "inbounds": [
+      null
+    ]
+  },
+  "NodeTrafficSnapshotV1": {
+    "activeInboundTree": {},
+    "clients": [
+      {
+        "down": 2097152,
+        "email": "user1",
+        "enable": true,
+        "expiryTime": 1735689600000,
+        "id": 14825,
+        "inboundId": 1,
+        "lastOnline": 1735680000000,
+        "reset": 0,
+        "resetCount": 0,
+        "resetDay": 0,
+        "resetMax": 0,
+        "resetWeekday": 0,
+        "total": 10737418240,
+        "up": 1048576
+      }
+    ],
+    "inboundTraffic": [
+      {
+        "down": 0,
+        "id": 1,
+        "up": 0
+      }
+    ],
+    "lastOnlineMap": {},
+    "onlineEmails": [
+      ""
+    ],
+    "onlineTree": {},
+    "revision": "0000000000000000000000000000000000000000000000000000000000000001",
+    "structure": null,
+    "version": 1
+  },
   "NodeView": {
     "activeCount": 20,
     "address": "node.example.com",
@@ -1213,6 +1291,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "enable": true,
     "guid": "node-guid",
     "hasApiToken": true,
+    "heartbeatAgeMillis": 1250,
     "id": 1,
     "inboundCount": 3,
     "inboundSyncMode": "all",
