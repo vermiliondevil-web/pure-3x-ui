@@ -14,6 +14,10 @@
 
 ### Current Sync and Build Status
 
+### Dummy screen banners in Telegram bot
+In recent upstream releases, the author added mandatory picture attachments to every Telegram bot screen: if the bot has no avatar, it sends a useless empty `512×512` black square that takes up half a phone screen. In this fork, this feature is deemed unnecessary and has been **rewritten** — the bot operates in clean text mode without useless images.
+
+
 - **Fork:** [Releases](https://github.com/vermiliondevil-web/pure-3x-ui/releases/latest) **Upstream:** [Releases](https://github.com/MHSanaei/3x-ui/releases) **Release Changelog:** [docs/upstream-changelog.md](docs/upstream-changelog.md)
 
 > **This is a fork.** This project is a derivative work of [3x-ui](https://github.com/MHSanaei/3x-ui) (created by [MHSanaei](https://github.com/MHSanaei)) and is distributed under the **AGPL-3.0** license. All modifications made in this fork are published under the same license.
