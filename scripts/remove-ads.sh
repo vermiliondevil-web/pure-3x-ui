@@ -284,6 +284,39 @@ PYEOF
   fi
 fi
 
+echo "[9/9] Патчим tgbot/screen.go: отключаем чёрный квадрат и баннеры в боте..."
+SCREEN_GO="internal/web/service/tgbot/screen.go"
+if [[ -f "$SCREEN_GO" ]]; then
+  if grep -q "PATCHED: no bot screen art" "$SCREEN_GO"; then
+    echo "SKIP: $SCREEN_GO уже пропатчен (баннеры бота отключены)"
+  else
+    python3 -c '
+p = "internal/web/service/tgbot/screen.go"
+text = open(p, encoding="utf-8").read()
+old = """func (t *Tgbot) attachArt(sc *screen) {
+\t// A stale cache is refreshed off the render path, so a picture uploaded to
+\t// @BotFather shows up without a panel restart and no screen waits on it.
+\tt.ensureScreenArt()
+\tsc.hasPhoto = true
+\tif id, ok := artFileID(sc.kind); ok {
+\t\tsc.photo = id
+\t\treturn
+\t}
+\tsc.photo = ""
+}"""
+new = """func (t *Tgbot) attachArt(sc *screen) {
+\t// PATCHED: no bot screen art
+\tsc.hasPhoto = false
+\tsc.photo = ""
+}"""
+assert old in text, "attachArt signature not found in screen.go"
+open(p, "w", encoding="utf-8").write(text.replace(old, new, 1))
+print("OK: patched attachArt in", p)
+'
+  fi
+fi
+
+
 echo ""
 echo "==> Готово. Проверьте:"
 echo "    git status"
