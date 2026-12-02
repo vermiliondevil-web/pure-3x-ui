@@ -173,14 +173,8 @@ func (t *Tgbot) renderScreen(chatID int64, sc *screen, delivery ...screenDeliver
 // attachArt pins the screen's picture (avatar, else the always-available black
 // tile), so a screen is always a photo message and edits can go through media.
 func (t *Tgbot) attachArt(sc *screen) {
-	// A stale cache is refreshed off the render path, so a picture uploaded to
-	// @BotFather shows up without a panel restart and no screen waits on it.
-	t.ensureScreenArt()
-	sc.hasPhoto = true
-	if id, ok := artFileID(sc.kind); ok {
-		sc.photo = id
-		return
-	}
+	// PATCHED: no bot screen art
+	sc.hasPhoto = false
 	sc.photo = ""
 }
 
