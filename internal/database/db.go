@@ -98,6 +98,11 @@ func allModels() []any {
 		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
+		&model.InboundMoveJob{},
+		&model.InboundMoveCheckpoint{},
+		&model.InboundMoveParticipant{},
+		&model.InboundMoveParticipantAction{},
+		&model.InboundMovePeer{},
 	}
 }
 
@@ -3649,6 +3654,9 @@ func openDB(dbPath string, initialize bool, lease *MaintenanceLease, finish func
 		publishedDB.Store(db)
 		connectionGeneration.Add(1)
 		return nil
+	}
+	if err := runInitHooks(db); err != nil {
+		return err
 	}
 	var finishErr error
 	initializeOn := func(conn *gorm.DB) error {

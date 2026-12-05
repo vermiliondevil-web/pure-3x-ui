@@ -53,7 +53,7 @@ type User struct {
 type Inbound struct {
 	SnapshotRevision     string               `json:"-" gorm:"->;not null;default:''"`
 	Id                   int                  `json:"id" form:"id" gorm:"primaryKey;autoIncrement" example:"1"`                                                                                                     // Unique identifier
-	UserId               int                  `json:"-"`                                                                                                                                                            // Associated user ID
+	UserId               int                  `json:"-" gorm:"index:idx_inbounds_user_id"`                                                                                                                          // Associated user ID
 	Up                   int64                `json:"up" form:"up"`                                                                                                                                                 // Upload traffic in bytes
 	Down                 int64                `json:"down" form:"down"`                                                                                                                                             // Download traffic in bytes
 	Total                int64                `json:"total" form:"total"`                                                                                                                                           // Total traffic limit in bytes
@@ -947,10 +947,11 @@ type Node struct {
 	ClientCount  int `json:"clientCount" gorm:"-" example:"27"`
 	OnlineCount  int `json:"onlineCount" gorm:"-" example:"3"`
 	// OnlineTotalCount also counts clients on inbounds this panel does not sync.
-	OnlineTotalCount int `json:"onlineTotalCount" gorm:"-" example:"7"`
-	ActiveCount      int `json:"activeCount" gorm:"-" example:"23"`
-	DisabledCount    int `json:"disabledCount" gorm:"-" example:"3"`
-	DepletedCount    int `json:"depletedCount" gorm:"-" example:"1"`
+	OnlineTotalCount  int                         `json:"onlineTotalCount" gorm:"-" example:"7"`
+	OnlineObservation *xray.NodeOnlineObservation `json:"-" gorm:"-"`
+	ActiveCount       int                         `json:"activeCount" gorm:"-" example:"23"`
+	DisabledCount     int                         `json:"disabledCount" gorm:"-" example:"3"`
+	DepletedCount     int                         `json:"depletedCount" gorm:"-" example:"1"`
 
 	// ParentGuid + Transitive are set only when a node is surfaced as part of a
 	// node tree (#4983): direct nodes carry the master panel's own GUID, a
@@ -1150,6 +1151,11 @@ type HostGroupClientGroup struct {
 }
 
 func (HostGroupClientGroup) TableName() string { return "host_group_client_groups" }
+
+// ReverseJSON returns the reverse column encoded as raw JSON (or null).
+func (r ClientRecord) ReverseJSON() json.RawMessage {
+	return jsonStringFieldToRaw(r.Reverse)
+}
 
 // MarshalJSON emits the reverse column as a nested JSON object rather than an
 // escaped JSON-text string, matching the same convention Inbound uses for its
