@@ -390,6 +390,16 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/inbounds/summary',
+        summary:
+          'List inbound counters and compact client counts for the authenticated panel user.',
+        description:
+          'Returns no per-client data. A null online count indicates unavailable or partial coverage. A node-attributed count is based on a legacy node-wide report. Admin and node-admin tokens and panel sessions can access this endpoint.',
+        responseSchema: 'InboundSummaryRow',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
         path: '/panel/api/inbounds/catalog',
         summary:
           'List inbound metadata for the authenticated user. Returns id, tag, remark, listen, protocol, and port for remote ID lookup and reconciliation.',
@@ -859,6 +869,22 @@ export const sections: readonly Section[] = [
         summary:
           'Reload Xray with the current config. Typically required after structural inbound or routing changes.',
         errorResponse: '{\n  "success": false,\n  "msg": "Xray config is invalid: ..."\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/dropDepletedSessions',
+        summary: 'Verify session cutoff for depleted clients on the enrolled receiver.',
+        description:
+          'Available to panel sessions and admin, node-admin and node-sync tokens. The receiver GUID and every email are required. A success acknowledges cutoff for the requested inactive clients. If credentials are still active, retry after reconciliation. Older receivers do not provide this endpoint.',
+        requestSchema: {
+          type: 'object',
+          required: ['guid', 'emails'],
+          properties: {
+            guid: { type: 'string', minLength: 1 },
+            emails: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
+          },
+        },
+        body: JSON.stringify({ guid: 'receiver-panel-guid', emails: ['depleted@example.test'] }),
       },
       {
         method: 'POST',
@@ -1495,6 +1521,23 @@ export const sections: readonly Section[] = [
         ],
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "client": { "id": 1, "email": "alice@example.com", ... },\n      "inboundIds": [3, 5],\n      "externalLinks": [],\n      "usedTraffic": 1048576\n    }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/subLinks/lookup',
+        summary: 'Look up current subscription identities for selected client emails.',
+        description:
+          'Accepts up to 1,000 emails in a 1 MiB JSON body. Returns only id, email and subId for matching clients. Missing emails are omitted and repeated emails return a single row. Match each row against the original client ID before using its subscription ID.',
+        requestSchema: {
+          type: 'object',
+          required: ['emails'],
+          properties: {
+            emails: { type: 'array', minItems: 1, maxItems: 1000, items: { type: 'string' } },
+          },
+        },
+        body: JSON.stringify({ emails: ['alice@example.com', 'bob@example.com'] }, null, 2),
+        responseSchema: 'ClientSubLinkIdentity',
+        responseSchemaArray: true,
       },
       {
         method: 'POST',
@@ -2808,6 +2851,28 @@ export const sections: readonly Section[] = [
           },
         ],
         body: '{\n  "jsonrpc": "2.0",\n  "id": 1,\n  "method": "tools/list"\n}',
+        responses: {
+          '200': {
+            description: 'JSON-RPC 2.0 response to the request.',
+            content: { 'application/json': { schema: { type: 'object' } } },
+          },
+          '202': { description: 'Notification accepted. No body.' },
+          '404': {
+            description: 'The MCP server is disabled, or the request carried no credentials.',
+          },
+        },
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/mcp',
+        summary:
+          'Always answers 405 Method Not Allowed. The MCP server is stateless and has no server-to-client event stream; MCP clients probe for one after initialize and take the 405 as "none offered".',
+        responses: {
+          '405': { description: 'No event stream is offered. The Allow header lists POST.' },
+          '404': {
+            description: 'The MCP server is disabled, or the request carried no credentials.',
+          },
+        },
       },
     ],
   },

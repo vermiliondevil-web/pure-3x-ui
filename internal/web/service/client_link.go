@@ -479,19 +479,18 @@ func checkTuicDuplicateUUIDs(tx *gorm.DB, inboundIDs, clientIDs []int, anyTUIC b
 		affectedIDs = append(affectedIDs, id)
 	}
 	for _, ids := range chunkInts(affectedIDs, sqlInChunk) {
-		var duplicates int64
-		err := tx.Raw(`SELECT COUNT(*) FROM (
-            SELECT ci.inbound_id, LOWER(c.uuid) FROM clients c
+		var duplicateInbound int
+		err := tx.Raw(`SELECT ci.inbound_id FROM clients c
             JOIN client_inbounds ci ON ci.client_id = c.id
             JOIN inbounds i ON i.id = ci.inbound_id
             WHERE i.protocol = ? AND c.uuid <> '' AND ci.inbound_id IN ?
             GROUP BY ci.inbound_id, LOWER(c.uuid) HAVING COUNT(*) > 1
-        ) AS duplicate_uuids`, model.TUIC, ids).Scan(&duplicates).Error
+            ORDER BY ci.inbound_id LIMIT 1`, model.TUIC, ids).Scan(&duplicateInbound).Error
 		if err != nil {
 			return err
 		}
-		if duplicates > 0 {
-			return fmt.Errorf("TUIC: duplicate client UUID within inbound")
+		if duplicateInbound != 0 {
+			return &inboundClientValidationError{duplicateInbound, errTuicDuplicateUUID}
 		}
 	}
 	return nil
@@ -842,11 +841,15 @@ type clientStatsIdentity struct {
 	SubID string
 }
 
-func (s *ClientService) listStatsIdentitiesForInbounds(tx *gorm.DB, inboundIDs []int) (map[int][]clientStatsIdentity, error) {
+func (s *ClientService) listStatsIdentitiesForInbounds(tx *gorm.DB, inboundIDs []int, emailOnly ...bool) (map[int][]clientStatsIdentity, error) {
 	if tx == nil {
 		tx = database.GetDB()
 	}
 	out := make(map[int][]clientStatsIdentity)
+	projection := "client_inbounds.inbound_id, clients.email"
+	if len(emailOnly) == 0 || !emailOnly[0] {
+		projection += ", clients.uuid, clients.sub_id"
+	}
 	for _, batch := range chunkInts(uniqueInts(inboundIDs), sqlInChunk) {
 		var rows []struct {
 			InboundID int    `gorm:"column:inbound_id"`
@@ -855,7 +858,7 @@ func (s *ClientService) listStatsIdentitiesForInbounds(tx *gorm.DB, inboundIDs [
 			SubID     string `gorm:"column:sub_id"`
 		}
 		err := tx.Table("clients").
-			Select("client_inbounds.inbound_id, clients.uuid, clients.email, clients.sub_id").
+			Select(projection).
 			Joins("JOIN client_inbounds ON client_inbounds.client_id = clients.id").
 			Where("client_inbounds.inbound_id IN ?", batch).
 			Order("client_inbounds.inbound_id ASC, clients.id ASC").
@@ -938,6 +941,16 @@ func (s *ClientService) ListForInboundBySubId(tx *gorm.DB, inboundId int, subId 
 	return out, nil
 }
 
+type inboundClientValidationError struct {
+	inboundID int
+	cause     error
+}
+
+func (e *inboundClientValidationError) Error() string { return e.cause.Error() }
+func (e *inboundClientValidationError) Unwrap() error { return e.cause }
+
+var errTuicDuplicateUUID = errors.New("TUIC: duplicate client UUID within inbound")
+
 // validateProtocolClients runs inside the write every path linking clients to an inbound
 // shares, so a client the protocol's core config would refuse never reaches it.
 func (s *ClientService) validateProtocolClients(tx *gorm.DB, protocol model.Protocol, inboundID int, changed []model.Client, detached []string, prune bool) error {
@@ -945,7 +958,9 @@ func (s *ClientService) validateProtocolClients(tx *gorm.DB, protocol model.Prot
 	case model.TUIC:
 		return s.validateTuicIdentities(tx, inboundID, changed, detached, prune)
 	case model.MASQUE:
-		return validateMasqueEmails(changed)
+		if err := validateMasqueEmails(changed); err != nil {
+			return &inboundClientValidationError{inboundID, err}
+		}
 	}
 	return nil
 }
@@ -988,10 +1003,10 @@ func (s *ClientService) validateTuicIdentities(tx *gorm.DB, inboundID int, chang
 		}
 		id, err := uuid.Parse(client.ID)
 		if err != nil {
-			return fmt.Errorf("TUIC: invalid client UUID")
+			return &inboundClientValidationError{inboundID, errors.New("TUIC: invalid client UUID")}
 		}
 		if email, exists := seen[id]; exists && email != client.Email {
-			return fmt.Errorf("TUIC: duplicate client UUID within inbound")
+			return &inboundClientValidationError{inboundID, errTuicDuplicateUUID}
 		}
 		seen[id] = client.Email
 	}

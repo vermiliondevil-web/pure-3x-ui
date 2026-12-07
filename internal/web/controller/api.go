@@ -136,6 +136,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/clients/:email/detach":       {http.MethodPost: {}},
 	"/clients/update/:email":       {http.MethodPost: {}},
 	"/clients/update":              {http.MethodPost: {}},
+	"/server/dropDepletedSessions": {http.MethodPost: {}},
 	"/server/restartXrayService":   {http.MethodPost: {}},
 	"/server/getWebCertFiles":      {http.MethodGet: {}},
 	"/server/descendants":          {http.MethodGet: {}},
@@ -154,6 +155,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 }
 
 var nodeAdminScopeAllow = map[string]map[string]struct{}{
+	"/inbounds/summary":     {http.MethodGet: {}},
 	"/server/updatePanel":   {http.MethodPost: {}},
 	"/setting/restartPanel": {http.MethodPost: {}},
 }
@@ -270,7 +272,10 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)
-	api.POST(mcp.Path, a.requireMCPEnabled, gin.WrapH(mcp.NewHandler(router)))
+	mcpHandler := gin.WrapH(mcp.NewHandler(router))
+	api.POST(mcp.Path, a.requireMCPEnabled, mcpHandler)
+	// Clients probe GET for an event stream; the handler's 405 is the spec's "none here".
+	api.GET(mcp.Path, a.requireMCPEnabled, mcpHandler)
 }
 
 // BackuptoTgbot sends a backup of the panel data to Telegram bot admins.
