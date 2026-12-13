@@ -357,3 +357,20 @@ echo ""
 echo "Если всё устраивает:"
 echo "    git add -A"
 echo "    git commit --no-verify -m 'chore: strip ads and donations'"
+
+# Удаляем маршрут /sponsors и его описание из OpenAPI после мержа upstream
+if [[ -f internal/web/controller/index.go ]]; then
+  sed -i '/g\.GET("\/sponsors"/d' internal/web/controller/index.go
+fi
+python3 - <<'PY'
+import json, os
+for path in ("docs/public/openapi.json", "frontend/public/openapi.json"):
+    if not os.path.exists(path):
+        continue
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if data.get("paths", {}).pop("/sponsors", None) is not None:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+PY
