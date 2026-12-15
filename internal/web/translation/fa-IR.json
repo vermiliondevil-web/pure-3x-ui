@@ -1925,6 +1925,7 @@
       "subHappPerAppListDesc": "نام بسته برنامه‌های اندروید برای شامل یا مستثنی کردن، جدا شده با کاما (مانند org.telegram.messenger).",
       "subHappPresetIran": "دور زدن سایت‌های ایران (Iran Bypass)",
       "subHappPresetChina": "اتصال مستقیم چین (Bypass-CN)",
+      "subHappPresetRussia": "دور زدن سایت‌های روسیه (Russia Bypass)",
       "subHappIncludeAdblock": "افزودن AdBlock",
       "subHappApplyPreset": "اعمال الگو",
       "subHappPresetGlobal": "پراکسی کل ترافیک (Global)",
@@ -2114,6 +2115,20 @@
       "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید."
     },
     "xray": {
+      "openvpnInput": "ورودی پروفایل",
+      "openvpnPaste": "چسباندن پروفایل",
+      "openvpnUpload": "وارد کردن فایل .ovpn",
+      "openvpnChooseFile": "فایل .ovpn را انتخاب کنید یا اینجا بکشید",
+      "openvpnProfile": "پروفایل OpenVPN",
+      "openvpnInvalidProfile": "پروفایل نامعتبر است. فایل غیرخالی .ovpn با کدگذاری UTF-8 و حداکثر ۱۲۸ کیبی‌بایت وارد کنید.",
+      "openvpnInvalidCredentials": "هر دو فیلد معتبر را وارد کنید یا هر دو را پاک کنید.",
+      "openvpnDisabled": "غیرفعال",
+      "openvpnNotApplied": "اعمال نشده",
+      "openvpnConnecting": "در حال اتصال",
+      "openvpnConnected": "متصل",
+      "openvpnReconnecting": "در حال اتصال مجدد",
+      "openvpnError": "خطای تونل",
+      "openvpnReconnect": "اتصال مجدد OpenVPN",
       "save": "ذخیره",
       "restartSuccess": "Xray با موفقیت راه‌اندازی مجدد شد",
       "stopSuccess": "Xray با موفقیت متوقف شد",
@@ -2299,6 +2314,7 @@
         "serverNamePlaceholder": "نام سرور",
         "verifyPeerName": "تایید نام Peer",
         "pinnedSha256": "SHA256 پین‌شده",
+        "pinnedSha256Invalid": "هر پین باید یک SHA-256 هگز ۶۴ کاراکتری باشد (دونقطه مجاز است) و با کاما جدا شود.",
         "useSystemCA": "استفاده از CA سیستم",
         "shortId": "Short ID",
         "sockopts": "Sockopts",
@@ -2730,7 +2746,8 @@
         "allowInsecure": "رد کردن بررسی گواهی TLS (allowInsecure / skip-cert-verify).",
         "vlessRoute": "یک مقدار مسیر VLESS (0 تا 65535) که در UUID جاسازی می‌شود، مثلاً 443. برای هیچ‌کدام خالی بگذارید.",
         "mihomoX25519": "فقط Mihomo: دست‌دهی REALITY با X25519 ساده و بدون ML-KEM (support-x25519mlkem768: false). برای سرورهایی با Xray-core قدیمی‌تر از 26.9.8 که به ML-KEM نیاز ندارند.",
-        "remark": "یک برچسب ساده برای این میزبان. برای درج آن در نام کانفیگ‌ها از {{HOST}} در قالب نام (Remark Template) استفاده کنید."
+        "remark": "یک برچسب ساده برای این میزبان. برای درج آن در نام کانفیگ‌ها از {{HOST}} در قالب نام (Remark Template) استفاده کنید.",
+        "pinFetchUnavailable": "دریافت خودکار نیازمند یک مقصد واحد و بدون ابهام TCP/TLS است و تنها گواهی leaf ارائه‌شده را بدون تأیید هویت در تمام مسیرهای کلاینت/CDN مشاهده می‌کند. ورود دستی همچنان فعال است."
       },
       "remarkVars": {
         "title": "متغیرهای قالب",
