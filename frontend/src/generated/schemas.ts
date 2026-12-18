@@ -2,6 +2,17 @@
 export const SCHEMAS: Record<string, unknown> = {
   "AllSetting": {
     "properties": {
+      "clientTrafficAlertMB": {
+        "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
+        "maximum": 104857600,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "clientTrafficAlertMinutes": {
+        "maximum": 1440,
+        "minimum": 0,
+        "type": "integer"
+      },
       "datepicker": {
         "type": "string"
       },
@@ -375,6 +386,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "inbound-first",
         "type": "string"
       },
+      "subHwidManualImportOnPage": {
+        "type": "boolean"
+      },
       "subHwidRejectWithConfig": {
         "type": "boolean"
       },
@@ -677,6 +691,8 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "clientTrafficAlertMB",
+      "clientTrafficAlertMinutes",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -787,6 +803,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
+      "subHwidManualImportOnPage",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",
@@ -885,6 +902,17 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "AllSettingView": {
     "properties": {
+      "clientTrafficAlertMB": {
+        "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
+        "maximum": 104857600,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "clientTrafficAlertMinutes": {
+        "maximum": 1440,
+        "minimum": 0,
+        "type": "integer"
+      },
       "datepicker": {
         "type": "string"
       },
@@ -1288,6 +1316,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "inbound-first",
         "type": "string"
       },
+      "subHwidManualImportOnPage": {
+        "type": "boolean"
+      },
       "subHwidRejectWithConfig": {
         "type": "boolean"
       },
@@ -1590,6 +1621,8 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "clientTrafficAlertMB",
+      "clientTrafficAlertMinutes",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -1710,6 +1743,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
+      "subHwidManualImportOnPage",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",

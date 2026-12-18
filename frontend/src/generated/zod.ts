@@ -37,6 +37,8 @@ export const RowSchema = z.lazy(() => InboundSummaryRowSchema);
 export type Row = z.infer<typeof RowSchema>;
 
 export const AllSettingSchema = z.object({
+  clientTrafficAlertMB: z.number().int().min(0).max(104857600),
+  clientTrafficAlertMinutes: z.number().int().min(0).max(1440),
   datepicker: z.string(),
   discordAdminIds: z.string(),
   discordBotBackup: z.boolean(),
@@ -148,6 +150,7 @@ export const AllSettingSchema = z.object({
   subHappTunType: z.string(),
   subHideSettings: z.boolean(),
   subHostSortMode: z.string(),
+  subHwidManualImportOnPage: z.boolean(),
   subHwidRejectWithConfig: z.boolean(),
   subIncyAnnounceUrl: z.string(),
   subIncyAppAutoDetect: z.boolean(),
@@ -245,6 +248,8 @@ export const AllSettingSchema = z.object({
 export type AllSetting = z.infer<typeof AllSettingSchema>;
 
 export const AllSettingViewSchema = z.object({
+  clientTrafficAlertMB: z.number().int().min(0).max(104857600),
+  clientTrafficAlertMinutes: z.number().int().min(0).max(1440),
   datepicker: z.string(),
   discordAdminIds: z.string(),
   discordBotBackup: z.boolean(),
@@ -366,6 +371,7 @@ export const AllSettingViewSchema = z.object({
   subHappTunType: z.string(),
   subHideSettings: z.boolean(),
   subHostSortMode: z.string(),
+  subHwidManualImportOnPage: z.boolean(),
   subHwidRejectWithConfig: z.boolean(),
   subIncyAnnounceUrl: z.string(),
   subIncyAppAutoDetect: z.boolean(),

@@ -28,6 +28,17 @@
     "schemas": {
       "AllSetting": {
         "properties": {
+          "clientTrafficAlertMB": {
+            "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
+            "maximum": 104857600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "clientTrafficAlertMinutes": {
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
           "datepicker": {
             "type": "string"
           },
@@ -401,6 +412,9 @@
             "example": "inbound-first",
             "type": "string"
           },
+          "subHwidManualImportOnPage": {
+            "type": "boolean"
+          },
           "subHwidRejectWithConfig": {
             "type": "boolean"
           },
@@ -703,6 +717,8 @@
           }
         },
         "required": [
+          "clientTrafficAlertMB",
+          "clientTrafficAlertMinutes",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -813,6 +829,7 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidManualImportOnPage",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",
@@ -911,6 +928,17 @@
       },
       "AllSettingView": {
         "properties": {
+          "clientTrafficAlertMB": {
+            "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
+            "maximum": 104857600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "clientTrafficAlertMinutes": {
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
           "datepicker": {
             "type": "string"
           },
@@ -1314,6 +1342,9 @@
             "example": "inbound-first",
             "type": "string"
           },
+          "subHwidManualImportOnPage": {
+            "type": "boolean"
+          },
           "subHwidRejectWithConfig": {
             "type": "boolean"
           },
@@ -1616,6 +1647,8 @@
           }
         },
         "required": [
+          "clientTrafficAlertMB",
+          "clientTrafficAlertMinutes",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -1736,6 +1769,7 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidManualImportOnPage",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",
@@ -9133,6 +9167,17 @@
         ],
         "summary": "Return every protocol URL (vless://, vmess://, trojan://, ss://, hysteria://, mtproto) across all inbounds and all of their clients. Links are rendered through the subscription engine, so the configured remark template (name-only display part) is applied per client — the same output the client info/QR pages use. Protocols without a URL form (socks, http, mixed, wireguard, dokodemo, tunnel) contribute nothing. Used by the panel’s \"Export all inbound links\" action.",
         "operationId": "get_panel_api_inbounds_allLinks",
+        "parameters": [
+          {
+            "name": "inboundId",
+            "in": "query",
+            "required": false,
+            "description": "Only this inbound of the authenticated user. Used by the per-inbound \"Export links\" action.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -21330,13 +21375,19 @@
                     "writeOnly": true,
                     "description": "Separate OpenVPN password, up to 255 bytes."
                   },
+                  "serverName": {
+                    "type": "string",
+                    "description": "Optional server certificate common name for raw-IP profiles without verify-x509-name or IP SAN."
+                  },
                   "profileMode": {
                     "type": "string",
                     "enum": [
                       "",
                       "expressvpn-manual"
                     ],
-                    "default": ""
+                    "default": "",
+                    "deprecated": true,
+                    "description": "Deprecated. Compatibility hints are enabled automatically."
                   },
                   "disabled": {
                     "type": "boolean",
@@ -21509,6 +21560,98 @@
                       "type": "string"
                     },
                     "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/xray/parseOutboundLink": {
+      "post": {
+        "tags": [
+          "Xray Settings"
+        ],
+        "summary": "Parse a share link into an outbound without saving it.",
+        "operationId": "post_panel_api_xray_parseOutboundLink",
+        "description": "Accepts vmess://, vless://, trojan://, ss://, hysteria2:// (hy2://), wireguard:// (wg://), masque:// and AmneziaWG vpn:// links and returns the outbound object the Xray template stores. Outbound subscriptions and client external links are read by the same parser. Used by the outbound form’s link import, and by the client form to check external links before it saves anything.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "link": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The share link to parse (required)."
+                  },
+                  "includeProxy": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also accept socks5://, socks5h:// and http:// proxy URLs, as the outbound form’s import does. Client external links and subscriptions never take them. Default false."
+                  }
+                },
+                "required": [
+                  "link"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "protocol": "trojan",
+                    "tag": "edge",
+                    "settings": {
+                      "servers": [
+                        {
+                          "address": "example.com",
+                          "port": 443,
+                          "password": "secret"
+                        }
+                      ]
+                    },
+                    "streamSettings": {
+                      "network": "tcp",
+                      "security": "tls",
+                      "tcpSettings": {
+                        "header": {
+                          "type": "none"
+                        }
+                      },
+                      "tlsSettings": {
+                        "serverName": "example.com",
+                        "alpn": [],
+                        "fingerprint": "",
+                        "echConfigList": "",
+                        "verifyPeerCertByName": "",
+                        "pinnedPeerCertSha256": ""
+                      }
+                    }
                   }
                 }
               }
