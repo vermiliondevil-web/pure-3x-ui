@@ -82,6 +82,7 @@
   "emptyFakeDnsDesc": "No added Fake DNS servers.",
   "emptyBalancersDesc": "No added balancers.",
   "somethingWentWrong": "Something went wrong",
+  "panelNoResponse": "The panel did not respond. Check the connection and try again.",
   "subscription": {
     "title": "Subscription info",
     "status": "Status",
@@ -850,6 +851,10 @@
         "keepAlive": "Keep alive",
         "exportAllPeers": "Export all peers",
         "peerNumber": "Peer {n}",
+        "proxyEndpoint": "Proxy endpoint",
+        "showCredentials": "Show credentials",
+        "hideCredentials": "Hide credentials",
+        "remoteDnsHint": "In compatible clients, use socks5h:// to let the proxy resolve domain names for domain-based routing.",
         "peerNumberConfig": "Peer {n} config"
       },
       "sniffingDestOverride": "Destination override",
@@ -1394,6 +1399,18 @@
     "nodes": {
       "configSyncPending": "Config sync pending",
       "configSyncPaused": "Config sync paused",
+      "configState": {
+        "title": "Configuration",
+        "masterSyncClear": "Master sync clear",
+        "xrayReport": "Xray report",
+        "masterSyncClearTip": "No configuration is waiting for master sync.",
+        "pendingTip": "Configuration is waiting to sync.",
+        "disabledTip": "Node disabled.",
+        "offlineTip": "Node offline.",
+        "subNodeTip": "Read-only sub-node.",
+        "noStateTip": "No Xray state reported.",
+        "noSyncStateTip": "No sync state reported."
+      },
       "restartXray": "Restart Xray",
       "restartPanel": "Restart Panel",
       "restartConfirmTitle": "Restart {name}?",
@@ -1921,6 +1938,9 @@
       "smtpErrorEof": "Connection closed by server",
       "smtpErrorUnknown": "SMTP error — see the panel log for details",
       "eventMemoryHigh": "Memory high (%)",
+      "eventGroupClient": "Clients",
+      "eventClientTrafficHigh": "High traffic",
+      "eventClientTrafficRule": "more than <mb/> MB within <minutes/> minutes",
       "validation": {
         "pathLeadingSlash": "Path must start with /"
       },
@@ -1996,6 +2016,8 @@
       "subCalendarExpireInclusiveDesc": "Default off. For clients renewing on day 1 with a midnight cutoff in the panel timezone, report the previous month's last second in subscription expiry headers. Actual cutoff and renewals are unchanged. Clients use their own timezone and may consider the subscription expired one second early.",
       "subHwidRejectWithConfig": "Replace configs when HWID is rejected",
       "subHwidRejectWithConfigDesc": "Return HTTP 200 with a non-working node instead of 404 when HWID is missing or the device limit is reached. Compatible apps can replace saved nodes on update; copied configs remain valid. Deleting a device frees a slot and does not permanently ban it.",
+      "subHwidManualImportOnPage": "Show hand-imported configs under an HWID limit",
+      "subHwidManualImportOnPageDesc": "For a subscription with an HWID limit, the subscription page still lists the MTProto, WireGuard and AmneziaWG configs that Telegram, AmneziaVPN and routers import by hand. Anyone who opens the subscription link can then copy them: these configs are not bound to a device.",
       "subInfoNodeEnable": "Separate Info Config / Dummy Node",
       "subInfoNodeEnableDesc": "When enabled, remarks and remaining traffic/days are served as a separate dummy SOCKS config at the top, and expired/depleted subscriptions return only the status config.",
       "subExpiredTemplate": "Expired Template",
@@ -2246,11 +2268,8 @@
     },
     "xray": {
       "openvpnImport": {
+        "wireguardProfileDetected": "This looks like a WireGuard configuration. Use the WireGuard outbound protocol.",
         "menu": "OpenVPN",
-        "mode": "Profile compatibility",
-        "generic": "Generic",
-        "express": "ExpressVPN Manual Configuration",
-        "boundary": "Select ExpressVPN only for a trusted manual UDP export. Scripts, external files, weaker verification, and compression are blocked.",
         "check": "Check profile",
         "valid": "Profile validated",
         "invalid": "Profile validation failed",
@@ -2262,11 +2281,12 @@
         "review": "Review this directive or the required inline material in your provider’s export.",
         "ignored": "Ignored hint. The tunnel does not apply this option.",
         "credentials": "Enter the profile’s separate OpenVPN username and password.",
-        "chooseMode": "Select a supported compatibility mode.",
-        "useExpress": "For a trusted manual ExpressVPN UDP export, select ExpressVPN Manual Configuration and check again.",
         "replace": "Replace this OpenVPN profile and its credentials?",
         "rejected": "Rejected",
-        "policyDisabled": "Blocked by policy"
+        "policyDisabled": "Blocked by policy",
+        "serverName": "Server certificate name (optional)",
+        "serverNameHint": "Only needed when a profile uses a raw IP remote without verify-x509-name or an IP SAN.",
+        "invalidServerName": "Enter a valid server certificate name without spaces or control characters."
       },
       "openvpnInput": "Profile input",
       "openvpnPaste": "Paste profile",
@@ -2426,6 +2446,8 @@
         "tagRequired": "Tag is required",
         "tagPlaceholder": "unique-tag",
         "localIpPlaceholder": "local IP",
+        "linkImported": "Link imported successfully",
+        "linkInvalid": "Invalid share link",
         "dialerProxyPlaceholder": "Select an outbound to chain through",
         "dialerProxyHint": "Dial this outbound through another outbound (by tag) to build a proxy chain. Leave empty to connect directly.",
         "dialerProxyMissing": "No outbound with this tag is available to chain through.",
@@ -2947,6 +2969,8 @@
       "eventNodeUp": "Node {{ .Name }} is UP",
       "eventLoginFallback": "Login failed from {{ .Source }}",
       "memoryThreshold": "Memory Load {{ .Percent }}% exceeds the threshold of {{ .Threshold }}%",
+      "clientTrafficHigh": "Client traffic over {{ .Limit }} MB within {{ .Minutes }} minutes",
+      "clientTrafficMore": "…and {{ .Count }} more",
       "inboundsCount": "🔌 Inbounds: {{ .Count }}\r\n",
       "clientsCount": "👥 Clients: {{ .Count }}\r\n",
       "category_server": "🖥 Server",
