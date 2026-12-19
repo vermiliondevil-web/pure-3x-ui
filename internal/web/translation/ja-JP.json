@@ -376,7 +376,7 @@
       "bulkDeleteConfirmTitle": "{count} 件のインバウンドを削除しますか？",
       "bulkDeleteConfirmContent": "選択したインバウンドと関連付けされたすべてのクライアントを削除します。元に戻せません。",
       "cloneConfirmTitle": "インバウンド「{remark}」を複製しますか？",
-      "cloneConfirmContent": "新しいポートと空のクライアント一覧でコピーを作成します。",
+      "cloneConfirmContent": "新しいポートと空のクライアント一覧で、無効化したコピーを作成します。該当するプロトコルの認証情報と Reality の Short IDs は再生成されます。共有のトランスポート設定はそのまま残る場合があります。",
       "delAllClients": "すべてのクライアントを削除",
       "delAllClientsConfirmTitle": "「{remark}」から {count} 件のクライアントをすべて削除しますか？",
       "delAllClientsConfirmContent": "このインバウンドからすべてのクライアントを削除し、トラフィックレコードも破棄します。インバウンド自体は保持されます。この操作は取り消せません。",
@@ -1407,6 +1407,23 @@
         "save": "信頼する CA を保存",
         "saved": "信頼する CA を保存しました — 適用するにはパネルを再起動してください"
       },
+      "routing": {
+        "title": "共有ルーティング",
+        "intro": "これらのルールは、選択した各ノードで統計ルールの直後、ノード自身のルールの前に実行されます。ルールにインバウンドタグは使えず、アウトバウンドは各ノードに存在する必要があります。",
+        "nodes": "これらのルールを実行するノード",
+        "noRules": "ルールはありません。選択したノードは自身のルールだけを実行します。",
+        "tooMany": "ルールは最大 200 件です。",
+        "saved": "共有ルーティングを保存しました",
+        "unsupported": "このノードのパネルは古すぎます。更新してください。",
+        "forbidden": "このノードの API トークンではルーティングを管理できません。管理者またはノード管理者のトークンを使用してください。",
+        "refused": "ルーティング拒否",
+        "state": {
+          "synced": "同期済み",
+          "pending": "保留中",
+          "removing": "削除中",
+          "failed": "拒否"
+        }
+      },
       "tlsSkipWarning": "検証をスキップすると中間者攻撃への保護がなくなり、API トークンが傍受される恐れがあります。証明書のピン留めを推奨します。",
       "pinnedCert": "ピン留め証明書の SHA-256",
       "pinnedCertHint": "ノード証明書の SHA-256（base64 または hex）。「取得」でノードから今すぐ読み取れます。",
@@ -1719,7 +1736,7 @@
         "apiTokenScopeNodeSync": "ノード同期",
         "apiTokenScopeNodeSyncDesc": "ノード設定、インバウンド、クライアント、トラフィック、Xray 状態を同期します。パネルソフトウェアは更新できません。",
         "apiTokenScopeNodeAdmin": "ノード管理者",
-        "apiTokenScopeNodeAdminDesc": "ノード同期権限に加え、パネルソフトウェアの更新も開始できます。",
+        "apiTokenScopeNodeAdminDesc": "ノード同期権限に加え、パネルソフトウェアの更新も開始できます。 マスターパネルはこのトークンでルーティングルールもこのパネルに送信できます。",
         "apiTokenEmpty": "トークンがまだありません — ボットやリモートパネルを認証するために作成してください。",
         "apiTokenDeleteWarning": "このトークンを使用しているクライアントは直ちに認証できなくなります。",
         "apiTokenCreatedTitle": "トークンを作成しました",
@@ -1727,6 +1744,7 @@
       },
       "toasts": {
         "modifySettings": "パラメーターが変更されました。",
+        "geofileDownloading": "パラメーターが変更されました。使用する geo データベースのダウンロードが完了すると、Xray に適用されます。",
         "getSettings": "パラメーターの取得中にエラーが発生しました",
         "modifyUserError": "管理者認証情報の変更中にエラーが発生しました。",
         "modifyUser": "管理者の認証情報を正常に変更しました。",
@@ -1887,7 +1905,7 @@
       "subHwidRejectWithConfig": "HWID 拒否時に設定を置き換える",
       "subHwidRejectWithConfigDesc": "HWID がない場合や端末数の上限に達した場合、404 の代わりに接続できないノードと HTTP 200 を返します。対応アプリは更新時に保存済みノードを置き換えられますが、コピー済みの設定は引き続き有効です。端末の削除は空きを作りますが、永久的なブロックにはなりません。",
       "subHwidManualImportOnPage": "HWID 制限時も手動インポート用の設定を表示",
-      "subHwidManualImportOnPageDesc": "HWID 制限のあるサブスクリプションでも、Telegram、AmneziaVPN、ルーターが手動でインポートする MTProto、WireGuard、AmneziaWG の設定をサブスクリプションページに表示します。サブスクリプションのリンクを開いた人は誰でもコピーできます。これらの設定は端末に紐付けられません。",
+      "subHwidManualImportOnPageDesc": "HWID 制限のあるサブスクリプションでも、Telegram、AmneziaVPN、ルーターが手動でインポートする MTProto、WireGuard、AmneziaWG の設定をサブスクリプションページに表示します。サブスクリプションのリンクを開いた人は誰でもコピーできます。これらの設定は端末に紐付けられません。Telegram ボットもクライアントに同じ設定を送信します。",
       "subInfoNodeEnable": "個別情報設定 / ダミーノード",
       "subInfoNodeEnableDesc": "有効にすると、備考と残りの通信量/日数が上部の独立したSOCKSダミー構成として表示され、期限切れや通信量超過時はステータスのみが返されます。",
       "subExpiredTemplate": "期限切れテンプレート",
@@ -2267,6 +2285,12 @@
       "routing": {
         "dragToReorder": "ドラッグして並べ替え"
       },
+      "masterRouting": {
+        "title": "マスターパネルからのルール",
+        "desc": "マスターパネルがこれらのルールを送信しました。統計ルールの後、下のほかのルールより先に実行されます。",
+        "removeConfirm": "これらのルールを削除しますか？このパネルを選択したままのマスターは、数分以内に再送信します。",
+        "removed": "マスターのルールを削除しました"
+      },
       "geoBrowser": {
         "title": "geo カテゴリ",
         "openTooltip": "geo カテゴリを参照",
@@ -2548,6 +2572,10 @@
         "ipv6ExternalInterfaceHint": "NDPプロキシエントリに使用するホストのNIC。空欄で外部NICを使用。",
         "obfuscation": "難読化パラメータ",
         "regenerateObfuscation": "再生成",
+        "clientVersion": "クライアントのAmneziaWGバージョン",
+        "clientVersionHint": "すべてのクライアントが対応する最新のバージョンを選択してください。バージョンを選ぶとパラメーターが新しく生成されます。",
+        "regenerateConfirmTitle": "新しい難読化パラメータを生成しますか？",
+        "regenerateConfirmContent": "保存後、既存のすべてのクライアントは接続するために設定をインポートし直す必要があります。",
         "jc": "Jc（ジャンクパケット数）",
         "jmin": "Jmin（ジャンクパケット最小サイズ）",
         "jmax": "Jmax（ジャンクパケット最大サイズ）",
