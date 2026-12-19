@@ -1443,6 +1443,65 @@ export const EXAMPLES: Record<string, unknown> = {
     "client": "mlkem768-client",
     "seed": "mlkem768-seed"
   },
+  "MasterRouting": {
+    "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "masterGuid": "6f0c2f0e-8a52-4b0e-9d5e-3f1c2a7b9e10",
+    "rules": "[{\"type\":\"field\",\"domain\":[\"geosite:category-ads-all\"],\"outboundTag\":\"blocked\"}]",
+    "updatedAt": 1700000000000
+  },
+  "MasterRoutingAck": {
+    "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  },
+  "MixedProxyAccount": {
+    "number": 1,
+    "pass": "example@pass",
+    "user": "alice"
+  },
+  "MixedProxyEndpoint": {
+    "address": "proxy.example.com:8080",
+    "links": [
+      {
+        "account": 1,
+        "http": "http://alice:example%40pass@proxy.example.com:8080",
+        "plain": "proxy.example.com:8080:alice:example@pass",
+        "socks5": "socks5://alice:example%40pass@proxy.example.com:8080",
+        "socks5h": "socks5h://alice:example%40pass@proxy.example.com:8080",
+        "telegram": "https://t.me/socks?server=proxy.example.com\u0026port=8080\u0026user=alice\u0026pass=example%40pass"
+      }
+    ]
+  },
+  "MixedProxyLink": {
+    "account": 1,
+    "http": "http://alice:example%40pass@proxy.example.com:8080",
+    "plain": "proxy.example.com:8080:alice:example@pass",
+    "socks5": "socks5://alice:example%40pass@proxy.example.com:8080",
+    "socks5h": "socks5h://alice:example%40pass@proxy.example.com:8080",
+    "telegram": "https://t.me/socks?server=proxy.example.com\u0026port=8080\u0026user=alice\u0026pass=example%40pass"
+  },
+  "MixedProxyLinks": {
+    "accounts": [
+      {
+        "number": 1,
+        "pass": "example@pass",
+        "user": "alice"
+      }
+    ],
+    "endpoints": [
+      {
+        "address": "proxy.example.com:8080",
+        "links": [
+          {
+            "account": 1,
+            "http": "http://alice:example%40pass@proxy.example.com:8080",
+            "plain": "proxy.example.com:8080:alice:example@pass",
+            "socks5": "socks5://alice:example%40pass@proxy.example.com:8080",
+            "socks5h": "socks5h://alice:example%40pass@proxy.example.com:8080",
+            "telegram": "https://t.me/socks?server=proxy.example.com\u0026port=8080\u0026user=alice\u0026pass=example%40pass"
+          }
+        ]
+      }
+    ]
+  },
   "Msg": {
     "msg": "",
     "obj": null,
@@ -1506,7 +1565,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "pinnedCertSha256": "",
     "port": 2053,
     "remark": "",
+    "routingError": "",
+    "routingHash": "",
     "scheme": "https",
+    "sharedRouting": false,
     "status": "online",
     "telemetry": null,
     "tlsVerifyMode": "verify",
@@ -1732,7 +1794,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "pinnedCertSha256": "",
     "port": 2053,
     "remark": "Primary edge",
+    "routingError": "",
+    "routingHash": "",
     "scheme": "https",
+    "sharedRouting": false,
     "status": "online",
     "telemetry": null,
     "tlsVerifyMode": "verify",
@@ -1936,6 +2001,23 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 0,
     "key": "",
     "value": ""
+  },
+  "SharedRouting": {
+    "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "nodeIds": [
+      1,
+      2
+    ],
+    "rules": [
+      {
+        "comment": "Block ads",
+        "domain": [
+          "geosite:category-ads-all"
+        ],
+        "outboundTag": "blocked",
+        "type": "field"
+      }
+    ]
   },
   "Sponsor": {
     "enable": true,

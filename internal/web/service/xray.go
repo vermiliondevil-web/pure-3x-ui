@@ -962,6 +962,16 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 		xrayConfig.OpenVPN = plan
 	}
 
+	// Masters' rules join once the outbound list is final, so a rule to a subscription
+	// outbound resolves, and before the bridges below put their own rules in front.
+	masterRouting, err := masterRoutingRows(db)
+	if err != nil {
+		return nil, err
+	}
+	if xrayConfig.RouterConfig, err = mergeMasterRouting(xrayConfig.RouterConfig, xrayConfig.OutboundConfigs, masterRouting); err != nil {
+		return nil, err
+	}
+
 	// Route opted-in local mtproto inbounds through the core's router. Each one
 	// gets a loopback SOCKS bridge — tagged with the inbound's own tag so it is
 	// matchable in routing rules — that its mtg sidecar dials Telegram through.
@@ -2467,6 +2477,17 @@ func (s *XrayService) restartXrayFromLockedWithStopSeq(isForce bool, origin, tri
 		// repair below then confirms or re-registers the TUIC cause.
 		xrayState.clearMismatchCause()
 		return repairTuicRelaysRecorded(process, xrayConfig)
+	}
+
+	// A database the panel downloads on first use is fetched outside this lock, and
+	// the candidate waits for it: without the file the core would only fail to load it.
+	if err := s.awaitGeofiles(xrayConfig); err != nil {
+		xrayState.setMismatchCause(err.Error())
+		if previous != nil && previous.IsRunning() {
+			event.NewPID = oldPID
+		}
+		event.Event, event.Reason = "config_rejected", "geofile_missing"
+		return refuse(err)
 	}
 
 	// Recheck node-local certificate files before either mutating the running
