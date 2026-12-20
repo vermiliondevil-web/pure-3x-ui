@@ -875,7 +875,7 @@ func (s *InboundService) resetClientTrafficLocked(id int, clientEmail string) (b
 			break
 		}
 	}
-	if entry != nil && !handDisabled && (!entry.Enable || !traffic.Enable) {
+	if entry != nil && !handDisabled && (!entry.Enable || (traffic != nil && !traffic.Enable)) {
 		flipStoredEntry = true
 		cipher := ""
 		if string(inbound.Protocol) == "shadowsocks" {
@@ -893,9 +893,11 @@ func (s *InboundService) resetClientTrafficLocked(id int, clientEmail string) (b
 		}
 	}
 
-	traffic.Up = 0
-	traffic.Down = 0
-	traffic.Enable = !handDisabled
+	if traffic != nil {
+		traffic.Up = 0
+		traffic.Down = 0
+		traffic.Enable = !handDisabled
+	}
 
 	db := database.GetDB()
 	now := time.Now().UnixMilli()
@@ -906,8 +908,10 @@ func (s *InboundService) resetClientTrafficLocked(id int, clientEmail string) (b
 		if err := archiveClosedWindowsTx(tx, []string{clientEmail}, trafficWindowReset); err != nil {
 			return err
 		}
-		if err := tx.Save(traffic).Error; err != nil {
-			return err
+		if traffic != nil {
+			if err := tx.Save(traffic).Error; err != nil {
+				return err
+			}
 		}
 		if err := clearGlobalTraffic(tx, clientEmail); err != nil {
 			return err
@@ -1279,14 +1283,18 @@ func (s *InboundService) BumpClientsLastOnline(emails []string) error {
 		return nil
 	}
 	now := time.Now().UnixMilli()
-	return submitTrafficWrite(func() error {
-		db := database.GetDB()
-		for _, batch := range chunkStrings(uniq, sqliteMaxVars) {
-			if err := db.Model(xray.ClientTraffic{}).Where("email IN ?", batch).Update("last_online", now).Error; err != nil {
+	return submitTrafficWriteBackground(func() error {
+		return database.GetDB().Transaction(func(tx *gorm.DB) error {
+			if err := database.LockPostgresWriter(tx); err != nil {
 				return err
 			}
-		}
-		return nil
+			for _, batch := range chunkStrings(uniq, sqliteMaxVars) {
+				if err := tx.Model(xray.ClientTraffic{}).Where("email IN ?", batch).Update("last_online", now).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	})
 }
 
@@ -1399,54 +1407,4 @@ func (s *InboundService) UpdateClientTrafficByEmail(email string, upload int64, 
 		}
 		return err
 	})
-}
-
-func (s *InboundService) SearchClientTraffic(query string) (traffic *xray.ClientTraffic, err error) {
-	db := database.GetDB()
-	inbound := &model.Inbound{}
-	traffic = &xray.ClientTraffic{}
-
-	// Search for inbound settings that contain the query
-	err = db.Model(model.Inbound{}).Where("settings LIKE ?", "%\""+query+"\"%").First(inbound).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			logger.Warningf("Inbound settings containing query %s not found: %v", query, err)
-			return nil, err
-		}
-		logger.Errorf("Error searching for inbound settings with query %s: %v", query, err)
-		return nil, err
-	}
-
-	traffic.InboundId = inbound.Id
-
-	clients, err := ParseInboundSettingsClients(inbound.Settings)
-	if err != nil {
-		logger.Errorf("Error unmarshalling inbound settings for inbound ID %d: %v", inbound.Id, err)
-		return nil, err
-	}
-
-	for _, client := range clients {
-		if (client.ID == query || client.Password == query) && client.Email != "" {
-			traffic.Email = client.Email
-			break
-		}
-	}
-
-	if traffic.Email == "" {
-		logger.Warningf("No client found with query %s in inbound ID %d", query, inbound.Id)
-		return nil, gorm.ErrRecordNotFound
-	}
-
-	// Retrieve ClientTraffic based on the found email
-	err = db.Model(xray.ClientTraffic{}).Where("email = ?", traffic.Email).First(traffic).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			logger.Warningf("ClientTraffic for email %s not found: %v", traffic.Email, err)
-			return nil, err
-		}
-		logger.Errorf("Error retrieving ClientTraffic for email %s: %v", traffic.Email, err)
-		return nil, err
-	}
-
-	return traffic, nil
 }
