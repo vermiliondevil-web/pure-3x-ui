@@ -50,7 +50,7 @@ func inboundCanEnableTlsFlowIdx(protocol, streamSettings, settings string, idx *
 	if stream.Network == "xdrive" {
 		return false
 	}
-	if stream.Network == "tcp" && (stream.Security == "tls" || stream.Security == "reality") {
+	if common.IsTCPTransport(stream.Network) && (stream.Security == "tls" || stream.Security == "reality") {
 		return true
 	}
 	if idx != nil {
@@ -182,6 +182,15 @@ func streamSupportsFallbacks(streamSettings string) bool {
 		return false
 	}
 	return stream.Security == "tls" || stream.Security == "reality"
+}
+
+// validateVlessTestseed rejects invalid VLESS Vision testseed values at save
+// before they can reach Xray-core's XtlsPadding (#7693).
+func validateVlessTestseed(protocol, settings string) error {
+	if !strings.EqualFold(protocol, string(model.VLESS)) || settings == "" {
+		return nil
+	}
+	return xray.ValidateVLESSInboundTestseed([]byte(settings))
 }
 
 // validateTunWfpBlockLeak refuses at save the autoSystemWfpBlockLeak values xray-core 26.10.31
