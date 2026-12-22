@@ -1447,8 +1447,19 @@ prompt_and_setup_ssl() {
                 [[ -f "$custom_key" ]] && break
             done
             ${xui_folder}/x-ui cert -webCert "$custom_cert" -webCertKey "$custom_key" > /dev/null 2>&1
-            SSL_HOST="${custom_domain:-$server_ip}"
-            systemctl restart x-ui > /dev/null 2>&1 || rc-service x-ui restart > /dev/null 2>&1
+
+            # Set SSL_HOST for composing Panel URL
+            if [[ -n "$custom_domain" ]]; then
+                SSL_HOST="$custom_domain"
+            else
+                SSL_HOST="${server_ip}"
+            fi
+
+            echo -e "${green}✓ Custom certificate paths applied.${plain}"
+            echo -e "${yellow}Note: You are responsible for renewing these files externally.${plain}"
+
+            # A failed restart is an ordinary (1) failure; 2 is reserved for the loopback bind below.
+            systemctl restart x-ui > /dev/null 2>&1 || rc-service x-ui restart > /dev/null 2>&1 || return 1
             ;;
         4)
             SSL_SCHEME="http"
@@ -1458,8 +1469,28 @@ prompt_and_setup_ssl() {
                 read -rp "Bind the panel to 127.0.0.1 only? [y/N]: " bind_local
             fi
             if [[ "$bind_local" == "y" || "$bind_local" == "Y" ]]; then
-                ${xui_folder}/x-ui setting -listenIP "127.0.0.1" > /dev/null 2>&1
+                local listen_output listen_status=0
+                listen_output=$("${xui_folder}/x-ui" setting -listenIP "127.0.0.1" 2>&1) || listen_status=$?
+                if [[ "$listen_status" != 0 ]] || ! grep -Fxq "listen 127.0.0.1 set successfully" <<< "$listen_output"; then
+                    printf '%s\n' "$listen_output"
+                    echo -e "${red}Failed to set the panel listen IP to 127.0.0.1, so installation stops here with the x-ui service stopped. Fix the error above, then rerun the installer.${plain}" >&2
+                    # 2, not 1: a failed certificate (1) must not abort the install; this must.
+                    return 2
+                fi
                 SSL_HOST="127.0.0.1"
+                echo -e "${green}✓ Panel listen IP set to 127.0.0.1. Direct public access is closed once the service starts; a reverse proxy can still expose it.${plain}"
+                echo ""
+                echo -e "${green}SSH Port Forwarding — open the panel from your local machine via:${plain}"
+                echo -e "  Standard SSH command:"
+                echo -e "  ${yellow}ssh -L 2222:127.0.0.1:${panel_port} root@${server_ip}${plain}"
+                echo -e "  If using an SSH key:"
+                echo -e "  ${yellow}ssh -i <sshkeypath> -L 2222:127.0.0.1:${panel_port} root@${server_ip}${plain}"
+                echo -e "  Then open in your browser:"
+                echo -e "  ${yellow}http://localhost:2222/${web_base_path}${plain}"
+                echo ""
+                echo -e "${yellow}Alternative: point a reverse proxy (nginx/Caddy) at 127.0.0.1:${panel_port} and let it terminate TLS.${plain}"
+            else
+                echo -e "${yellow}Panel will listen on all interfaces over plain HTTP. Make sure something else is terminating TLS in front of it.${plain}"
             fi
             systemctl restart x-ui > /dev/null 2>&1 || rc-service x-ui restart > /dev/null 2>&1
             ;;
@@ -1629,7 +1660,9 @@ EOF
             echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
             echo ""
 
-            prompt_and_setup_ssl "${config_port}" "${config_webBasePath}" "${server_ip}"
+            prompt_and_setup_ssl "${config_port}" "${config_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
+
+            # Retrieve the API token for display
             local config_apiToken=$(${xui_folder}/x-ui setting -getApiToken | grep -Eo 'apiToken: .+' | awk '{print $2}')
             echo -e "${green}Installation Complete!${plain}"
             echo -e "Username:    ${config_username}"
@@ -1648,7 +1681,17 @@ EOF
             echo -e "${yellow}WebBasePath is missing or set to root. Generating a new one...${plain}"
             ${xui_folder}/x-ui setting -webBasePath "${config_webBasePath}"
             if [[ -z "${existing_cert}" ]]; then
-                prompt_and_setup_ssl "${existing_port}" "${config_webBasePath}" "${server_ip}"
+                echo ""
+                echo -e "${green}═══════════════════════════════════════════${plain}"
+                echo -e "${green}     SSL Certificate Setup (RECOMMENDED)   ${plain}"
+                echo -e "${green}═══════════════════════════════════════════${plain}"
+                echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
+                echo ""
+                prompt_and_setup_ssl "${existing_port}" "${config_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
+                echo -e "${green}Access URL:  ${SSL_SCHEME}://${SSL_HOST}:${existing_port}/${config_webBasePath}${plain}"
+            else
+                # If a cert already exists, just show the access URL
+                echo -e "${green}Access URL: https://${server_ip}:${existing_port}/${config_webBasePath}${plain}"
             fi
         fi
     else
@@ -1667,9 +1710,19 @@ EOF
         # Properly detect empty cert by checking if cert: line exists and has content after it
         existing_cert=$(${xui_folder}/x-ui setting -getCert | grep 'cert:' | awk -F': ' '{print $2}' | tr -d '[:space:]')
         if [[ -z "$existing_cert" ]]; then
-            prompt_and_setup_ssl "${existing_port}" "${existing_webBasePath}" "${server_ip}"
+            echo ""
+            echo -e "${green}═══════════════════════════════════════════${plain}"
+            echo -e "${green}     SSL Certificate Setup (RECOMMENDED)   ${plain}"
+            echo -e "${green}═══════════════════════════════════════════${plain}"
+            echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
+            echo ""
+            prompt_and_setup_ssl "${existing_port}" "${existing_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
+            echo -e "${green}Access URL:  ${SSL_SCHEME}://${SSL_HOST}:${existing_port}/${existing_webBasePath}${plain}"
+        else
+            echo -e "${green}SSL certificate already configured. No action needed.${plain}"
         fi
     fi
+    return 0 # only the explicit loopback failure above may return 2
 }
 
 xui_env_file_path() {
@@ -1885,25 +1938,43 @@ resolve_latest_tag() {
     curl -Ls --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://api.github.com/repos/vermiliondevil-web/pure-3x-ui/releases/latest" | grep '"tag_name":' | sed -E 's/.*"tag_name":[^"]*"([^"]+)".*/\1/'
 }
 
+# Legacy pinned releases may genuinely lack a checksum. Bound the numeric
+# components before bash arithmetic to avoid accepting overflowing tags.
+is_legacy_checksum_tag() {
+    [[ "$1" =~ ^v?([0-9]{1,6})\.([0-9]{1,6})(\.[0-9]{1,6})?([.-][0-9A-Za-z.-]+)?$ ]] &&
+        (( 10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 8) ))
+}
+
 verify_release_checksum() {
-    local url="$1" file="$2" sums="$2.sha256" code expected actual
+    local url="$1" file="$2" tag="${3:-}" sums="$2.sha256" code expected actual curl_rc=0
     rm -f "${sums}"
-    code=$(curl -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${sums}" -w '%{http_code}' "${url}.sha256")
-    if [[ "${code}" == "404" ]]; then
-        rm -f "${sums}"
+    code=$(curl -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${sums}" -w '%{http_code}' "${url}.sha256") || curl_rc=$?
+    if [[ "${code}" == "200" ]] && { [[ "$curl_rc" -eq 0 ]] || [[ -s "${sums}" ]]; }; then
+        expected=$(awk 'NR == 1 {print $1}' "${sums}")
+        actual=$(sha256sum "${file}" | awk '{print $1}')
+        if [[ ! "${expected}" =~ ^[0-9a-f]{64}$ || "${expected}" != "${actual}" ]]; then
+            rm -f "${sums}" "${file}"
+            echo -e "${red}Checksum mismatch for $(basename "${file}"): expected ${expected:-<none>}, got ${actual}${plain}"
+            return 1
+        fi
+        if [[ "$curl_rc" -eq 0 ]]; then
+            rm -f "${sums}"
+            echo -e "${green}Checksum verified: ${actual}${plain}"
+            return 0
+        fi
+    fi
+    rm -f "${sums}"
+    if [[ "$curl_rc" -eq 0 && "${code}" == "404" ]] && is_legacy_checksum_tag "${tag}"; then
+        echo -e "${yellow}No checksum published for legacy release ${tag} (pre-v3.8.0), skipping verification${plain}"
         return 0
     fi
-    if [[ "${code}" != "200" ]]; then
-        rm -f "${sums}" "${file}"
-        exit 1
+    if [[ "${XUI_ALLOW_UNVERIFIED_UPDATE:-}" == "true" ]]; then
+        echo -e "${yellow}Could not verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}); proceeding because XUI_ALLOW_UNVERIFIED_UPDATE=true${plain}"
+        return 0
     fi
-    expected=$(awk 'NR == 1 {print $1}' "${sums}")
-    actual=$(sha256sum "${file}" | awk '{print $1}')
-    rm -f "${sums}"
-    if [[ ! "${expected}" =~ ^[0-9a-f]{64}$ || "${expected}" != "${actual}" ]]; then
-        rm -f "${file}"
-        exit 1
-    fi
+    rm -f "${file}"
+    echo -e "${red}Failed to verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}). Set XUI_ALLOW_UNVERIFIED_UPDATE=true to override.${plain}"
+    return 1
 }
 
 require_repo_files() {
@@ -1918,26 +1989,101 @@ require_repo_files() {
     done
 }
 
+# Resolve the existing parent and reject relative paths and the filesystem root.
+normalize_xui_folder() {
+    local folder="$1" parent name resolved
+    while [[ "$folder" == */ && "$folder" != "/" ]]; do folder="${folder%/}"; done
+    [[ "$folder" == /* && "$folder" != "/" ]] || return 1
+    name="${folder##*/}"
+    [[ "$name" != "." && "$name" != ".." ]] || return 1
+    parent="${folder%/*}"
+    parent="$(cd -- "${parent:-/}" && pwd -P)" || return 1
+    folder="${parent%/}/${name}"
+    if [[ -d "$folder" ]]; then
+        resolved="$(cd -- "$folder" && pwd -P)" || return 1
+        [[ "$resolved" != "/" ]] || return 1
+    fi
+    printf '%s\n' "$folder"
+}
+
+is_nonempty_regular_file() {
+    [[ ! -L "$1" && -f "$1" && -s "$1" ]]
+}
+
+# Staging and temporary downloads are disposable. A backup may be the only
+# remaining copy of custom files, so retain it on every failed installation.
+_cleanup_install_exit() {
+    local code=$?
+    [[ -z "${install_stage:-}" ]] || rm -rf -- "${install_stage}"
+    [[ -z "${xui_script_temp:-}" ]] || rm -f -- "${xui_script_temp}"
+    [[ -z "${xui_rc_temp:-}" ]] || rm -f -- "${xui_rc_temp}"
+    if [[ "$code" -ne 0 ]]; then
+        if [[ -n "${custom_bin_backup:-}" && -d "${custom_bin_backup}" ]]; then
+            echo -e "${yellow}Custom bin backup retained at ${custom_bin_backup}${plain}" >&2
+        fi
+        if [[ "${restore_old_service:-}" == "true" ]] &&
+            { [[ "${backup_moving:-}" != "true" ]] ||
+                [[ -d "${xui_folder}/bin" && ! -e "${custom_bin_backup}/bin" && ! -L "${custom_bin_backup}/bin" ]]; }; then
+            if [[ "$release" == "alpine" ]]; then
+                rc-service x-ui start || echo "Failed to restart the previous x-ui service" >&2
+            else
+                systemctl start x-ui || echo "Failed to restart the previous x-ui service" >&2
+            fi
+        fi
+    fi
+}
+
 install_x-ui() {
-    cd ${xui_folder%/x-ui}/
+    load_xui_env
+    xui_folder="$(normalize_xui_folder "${XUI_MAIN_FOLDER-$xui_folder}")" || {
+        echo -e "${red}Invalid XUI_MAIN_FOLDER${plain}"
+        exit 1
+    }
+    local install_parent
+    install_parent="$(dirname "${xui_folder}")"
+    cd "${install_parent}" || {
+        echo -e "${red}Failed to enter install parent directory: ${install_parent}${plain}"
+        exit 1
+    }
     local fail2ban_mode=install
     if [[ -x "${xui_folder}/x-ui" ]]; then
         fail2ban_mode=update
     fi
-    load_xui_env
+    local archive
+    install_stage=""
+    custom_bin_backup=""
+    xui_script_temp=""
+    xui_rc_temp=""
+    restore_old_service=false
+    backup_moving=false
+    trap _cleanup_install_exit EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    install_stage="$(mktemp -d "${install_parent}/.x-ui-install-stage.XXXXXX")" || {
+        echo -e "${red}Failed to create install staging directory${plain}"
+        exit 1
+    }
+    archive="${install_stage}/x-ui-linux-$(arch).tar.gz"
 
     # Download resources
     if [ $# == 0 ]; then
         tag_version=$(resolve_latest_tag)
-        if [[ ! -n "$tag_version" ]]; then
+        if [[ -z "$tag_version" ]]; then
+            echo -e "${red}Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later${plain}"
             exit 1
         fi
-        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz "https://github.com/vermiliondevil-web/pure-3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
-        if [[ $? -ne 0 || ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
-            rm -f ${xui_folder}-linux-$(arch).tar.gz
+        echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
+        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o "${archive}" "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
+        if [[ $? -ne 0 ]]; then
+            echo -e "${red}Downloading x-ui failed, please be sure that your server can access GitHub ${plain}"
             exit 1
         fi
-        verify_release_checksum "https://github.com/vermiliondevil-web/pure-3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${xui_folder}-linux-$(arch).tar.gz"
+        if [[ ! -s "${archive}" ]]; then
+            rm -f "${archive}"
+            echo -e "${red}Downloaded x-ui release archive is empty${plain}"
+            exit 1
+        fi
+        verify_release_checksum "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${archive}" "latest" || exit 1
     else
         tag_version=$1
         if [[ "$tag_version" == "dev" || "$tag_version" == "dev-latest" ]]; then
@@ -1949,97 +2095,138 @@ install_x-ui() {
                 exit 1
             fi
         fi
-        if [[ "${tag_version}" == "dev-latest" ]]; then
-            url="https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/main/x-ui-linux-$(arch).tar.gz"
-        else
-            url="https://github.com/vermiliondevil-web/pure-3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
-        fi
-        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz "${url}"
-        if [[ $? -ne 0 || ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
-            rm -f ${xui_folder}-linux-$(arch).tar.gz
+
+        url="https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
+        echo -e "Beginning to install x-ui ${tag_version}"
+        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o "${archive}" "${url}"
+        if [[ $? -ne 0 ]]; then
+            echo -e "${red}Download x-ui ${tag_version} failed, please check if the version exists ${plain}"
             exit 1
         fi
-        verify_release_checksum "${url}" "${xui_folder}-linux-$(arch).tar.gz"
+        if [[ ! -s "${archive}" ]]; then
+            rm -f "${archive}"
+            echo -e "${red}Downloaded x-ui release archive is empty${plain}"
+            exit 1
+        fi
+        verify_release_checksum "${url}" "${archive}" "${tag_version}" || exit 1
     fi
     local script_ref="${tag_version}"
     [[ "${tag_version}" == "dev-latest" ]] && script_ref="main"
     local required_files=("x-ui.sh")
     [[ $release == "alpine" ]] && required_files+=("x-ui.rc")
     require_repo_files "${script_ref}" "${required_files[@]}"
-    local xui_script_temp="/usr/bin/x-ui-temp.$$"
+    xui_script_temp="/usr/bin/x-ui-temp.$$"
     rm -f "${xui_script_temp}"
-    curl -fLRo "${xui_script_temp}" "https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/main/x-ui.sh"
-    if [[ $? -ne 0 || ! -s "${xui_script_temp}" ]]; then
-        rm -f "${xui_script_temp}"
+    curl -fLRo "${xui_script_temp}" "https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.sh"
+    if [[ $? -ne 0 ]]; then
+        rm -f "${xui_script_temp}" "${archive}"
+        echo -e "${red}Failed to download x-ui.sh${plain}"
         exit 1
     fi
-    local custom_bin_backup=""
-    if [[ -e ${xui_folder}/ ]]; then
+    if ! is_nonempty_regular_file "${xui_script_temp}"; then
+        rm -f "${xui_script_temp}" "${archive}"
+        echo -e "${red}Downloaded x-ui.sh is empty${plain}"
+        exit 1
+    fi
+
+    # Extract and verify the release archive in a staging directory BEFORE
+    # stopping or removing any existing installation, so a corrupt tarball
+    # leaves the previous installation and its bin/ untouched.
+    if ! tar -xzf "${archive}" -C "${install_stage}"; then
+        rm -rf "${install_stage}" "${archive}" "${xui_script_temp}"
+        echo -e "${red}Failed to extract the x-ui release archive -- the previous installation was left untouched${plain}"
+        exit 1
+    fi
+    rm -f "${archive}"
+    if [[ -L "${install_stage}/x-ui" || ! -d "${install_stage}/x-ui" ]] ||
+        ! is_nonempty_regular_file "${install_stage}/x-ui/x-ui"; then
+        echo -e "${red}Extracted release must contain a real x-ui directory and a nonempty regular x-ui binary -- the previous installation was left untouched${plain}"
+        exit 1
+    fi
+
+    # Stop x-ui service and remove old resources
+    if [[ -e "${xui_folder}/" ]]; then
         if [[ $release == "alpine" ]]; then
-            rc-service x-ui stop
+            if rc-service x-ui status > /dev/null 2>&1; then
+                restore_old_service=true
+                rc-service x-ui stop || exit 1
+            else
+                rc-service x-ui stop
+            fi
         else
-            systemctl stop x-ui
+            if systemctl is-active --quiet x-ui; then
+                restore_old_service=true
+                systemctl stop x-ui || exit 1
+            else
+                systemctl stop x-ui
+            fi
         fi
         pkill -f 'mtg-linux-[^ ]* run ' > /dev/null 2>&1 || true
-        pkill -f 'tuic-server.-c .bin/tuic/tuic_[0-9]+.json' > /dev/null 2>&1 || true
+        pkill -f 'tuic-server.*-c .*bin/tuic/tuic_[0-9]+\.json' > /dev/null 2>&1 || true
+
+        # bin/ is about to be replaced by the fresh staged tree below. Preserve
+        # any admin-placed files (e.g. custom geoip/geosite files) via an atomic
+        # rename on the same filesystem.
         if [[ -d "${xui_folder}/bin" ]]; then
-            custom_bin_backup="${xui_folder%/x-ui}/x-ui-bin-backup.$$"
-            rm -rf "${custom_bin_backup}"
-            mv "${xui_folder}/bin" "${custom_bin_backup}" || custom_bin_backup=""
+            custom_bin_backup="$(mktemp -d "${install_parent}/x-ui-bin-backup.XXXXXX")" || exit 1
+            if [[ -L "${xui_folder}/bin" ]]; then
+                # Copy the linked directory contents before removing the old tree.
+                if ! cp -a "${xui_folder}/bin/." "${custom_bin_backup}/bin"; then
+                    echo -e "${red}Could not back up linked bin/; installation aborted${plain}"
+                    exit 1
+                fi
+            else
+                backup_moving=true
+                if ! mv "${xui_folder}/bin" "${custom_bin_backup}/bin"; then
+                    # A failed rename normally leaves the live tree intact.
+                    if [[ -d "${xui_folder}/bin" && ! -e "${custom_bin_backup}/bin" && ! -L "${custom_bin_backup}/bin" ]]; then
+                        rmdir "${custom_bin_backup}"
+                        custom_bin_backup=""
+                        backup_moving=false
+                    else
+                        restore_old_service=false
+                    fi
+                    echo -e "${red}Could not back up bin/; installation aborted${plain}"
+                    exit 1
+                fi
+            fi
         fi
-        trap '[[ -n "${custom_bin_backup}" ]] && rm -rf "${custom_bin_backup}"' EXIT INT TERM
-        rm ${xui_folder}/ -rf
+        restore_old_service=false
+        if ! rm -rf -- "${xui_folder}"; then
+            echo -e "${red}Could not remove the previous x-ui tree${plain}"
+            exit 1
+        fi
     fi
-    tar zxvf x-ui-linux-$(arch).tar.gz
-    if [[ $? -ne 0 ]]; then
-        rm -f x-ui-linux-$(arch).tar.gz "${xui_script_temp}"
+    if [[ -e "${xui_folder}" || -L "${xui_folder}" ]]; then
+        echo -e "${red}Installation destination still exists: ${xui_folder}${plain}"
         exit 1
     fi
 
-    # === СТРАХОВКА: проверяем наличие xray-linux-amd64 ===
-    # ВАЖНО: bin/ может быть перемещена в custom_bin_backup выше, поэтому
-    # создаём её заново перед скачиванием Xray.
-    local xray_arch_name="xray-linux-$(arch)"
-    if [[ ! -s "bin/${xray_arch_name}" ]]; then
-        echo -e "${yellow}WARNING: Xray binary (bin/${xray_arch_name}) missing after extraction.${plain}"
-        echo -e "${yellow}Downloading Xray core from official GitHub releases...${plain}"
-
-        local xray_download_url=""
-        case "$(arch)" in
-            amd64) xray_download_url="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip" ;;
-            arm64) xray_download_url="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-arm64-v8a.zip" ;;
-            armv7) xray_download_url="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-arm32-v7a.zip" ;;
-            *) echo -e "${red}Unsupported architecture for auto-download: $(arch)${plain}"; exit 1 ;;
-        esac
-
-        curl -fLR --retry 3 --connect-timeout 15 --max-time 120 -o /tmp/xray.zip "${xray_download_url}" || {
-            echo -e "${red}ERROR: Failed to download Xray core. Please check your network.${plain}"
-            exit 1
-        }
-
-        unzip -o /tmp/xray.zip -d /tmp/xray-tmp/ > /dev/null 2>&1 || {
-            echo -e "${red}ERROR: Failed to unzip Xray core.${plain}"
-            rm -rf /tmp/xray.zip /tmp/xray-tmp/
-            exit 1
-        }
-
-        # Создаём bin/ заново (могла быть перемещена в custom_bin_backup)
-        mkdir -p bin
-        mv /tmp/xray-tmp/xray "bin/${xray_arch_name}"
-        chmod +x "bin/${xray_arch_name}"
-        rm -rf /tmp/xray.zip /tmp/xray-tmp/
-
-        echo -e "${green}Xray core downloaded and placed at bin/${xray_arch_name}${plain}"
+    if ! mv "${install_stage}/x-ui" "${xui_folder}"; then
+        rm -rf "${install_stage}" "${xui_script_temp}"
+        echo -e "${red}Failed to move staged x-ui tree into ${xui_folder}${plain}"
+        exit 1
     fi
-    # === КОНЕЦ СТРАХОВКИ ===
+    rm -rf "${install_stage}"
+    install_stage=""
 
-    rm -f x-ui-linux-$(arch).tar.gz
-    cd x-ui || exit 1
-    if [[ $? -ne 0 || ! -s x-ui ]]; then
+    cd "${xui_folder}" || {
         rm -f "${xui_script_temp}"
+        echo -e "${red}Failed to enter ${xui_folder}${plain}"
+        exit 1
+    }
+    if ! is_nonempty_regular_file x-ui; then
+        echo -e "${red}Installed x-ui binary is invalid${plain}"
         exit 1
     fi
-    chmod +x x-ui x-ui.sh
+    chmod +x x-ui
+    if [[ -f x-ui.sh ]]; then
+        chmod +x x-ui.sh
+    fi
+
+    # Check the system's architecture and rename the file accordingly.
+    # The panel binary maps GOARCH=arm to "arm32" (internal/xray/process.go),
+    # so the Xray binary must be named xray-linux-arm32; mtg keeps plain "arm".
     if [[ $(arch) == "armv5" || $(arch) == "armv6" || $(arch) == "armv7" ]]; then
         mv bin/xray-linux-$(arch) bin/xray-linux-arm32
         chmod +x bin/xray-linux-arm32
@@ -2069,27 +2256,48 @@ install_x-ui() {
     # directory permissions.
     if [[ -n "${custom_bin_backup}" ]]; then
         local restored_custom_bin=()
+        local restore_list="${custom_bin_backup}/.restore-files"
+        if ! find "${custom_bin_backup}/bin" \( -type f -o -type l \) -print0 > "${restore_list}"; then
+            echo -e "${red}Could not enumerate custom bin files${plain}"
+            exit 1
+        fi
         while IFS= read -r -d '' f; do
-            local rel="${f#"${custom_bin_backup}"/}"
+            local rel="${f#"${custom_bin_backup}/bin"/}"
             case "${rel}" in
                 config.json | mtproto | mtproto/ | tuic | tuic/ | tuic-server | tuic-server-) continue ;;
             esac
-            if [[ ! -e "bin/${rel}" ]]; then
-                mkdir -p "bin/$(dirname "${rel}")"
-                cp -a "${f}" "bin/${rel}"
+            if [[ ! -e "bin/${rel}" && ! -L "bin/${rel}" ]]; then
+                if ! mkdir -p "bin/$(dirname "${rel}")" || ! cp -a "${f}" "bin/${rel}"; then
+                    echo -e "${red}Could not restore custom bin file: ${rel}${plain}"
+                    exit 1
+                fi
                 restored_custom_bin+=("${rel}")
             fi
-        done < <(find "${custom_bin_backup}" \( -type f -o -type l \) -print0)
-        rm -rf "${custom_bin_backup}"
-        custom_bin_backup=""
+        done < "${restore_list}"
+        if rm -rf -- "${custom_bin_backup}"; then
+            custom_bin_backup=""
+        else
+            echo -e "${yellow}Custom files restored; backup remains at ${custom_bin_backup}${plain}"
+        fi
+        if [[ ${#restored_custom_bin[@]} -gt 0 ]]; then
+            echo -e "${green}Restored custom file(s) in bin/ not shipped by this release: ${restored_custom_bin[*]}${plain}"
+        fi
     fi
-    trap _install_exit_handler EXIT
-    rm -f bin/tuic-server bin/tuic-server- > /dev/null 2>&1 || true
+    rm -f bin/tuic-server bin/tuic-server-* > /dev/null 2>&1 || true
     rm -rf bin/tuic > /dev/null 2>&1 || true
     mv -f "${xui_script_temp}" /usr/bin/x-ui
+    if [[ $? -ne 0 ]]; then
+        rm -f "${xui_script_temp}"
+        echo -e "${red}Failed to install x-ui.sh${plain}"
+        exit 1
+    fi
+    xui_script_temp=""
     chmod +x /usr/bin/x-ui
     mkdir -p /var/log/x-ui
-    config_after_install
+    config_after_install || [[ $? != 2 ]] || {
+        echo -e "${red}ERROR: The panel could not be restricted to 127.0.0.1; stopping installation.${plain}" >&2
+        exit 1
+    }
     if ! "${xui_folder}/x-ui" migrate; then
         echo -e "${red}ERROR: Database migration failed; stopping installation.${plain}" >&2
         exit 1
@@ -2116,6 +2324,12 @@ install_x-ui() {
             exit 1
         fi
         mv -f "${xui_rc_temp}" /etc/init.d/x-ui
+        if [[ $? -ne 0 ]]; then
+            rm -f "${xui_rc_temp}"
+            echo -e "${red}Failed to install x-ui.rc${plain}"
+            exit 1
+        fi
+        xui_rc_temp=""
         chmod +x /etc/init.d/x-ui
         rc-update add x-ui
         rc-service x-ui restart
