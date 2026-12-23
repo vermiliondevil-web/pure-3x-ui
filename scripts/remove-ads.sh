@@ -197,166 +197,65 @@ echo "==> Проверка TypeScript пропущена (см. release.yml)"
 
 # ---------- 7. Патч update.sh: НЕ удалять существующее ядро ----------
 echo "[7/8] Патчим update.sh: не удалять существующее ядро Xray..."
-if [[ -f "update.sh" ]]; then
+if [[ -f update.sh ]]; then
   if grep -q 'if \[\[ ! -f.*xray-linux' update.sh; then
-    echo "SKIP: update.sh уже пропатчен (не удалять ядро)"
+    echo "  -> update.sh уже пропатчен (7/8)"
   else
-    python3 - <<'PYEOF'
+    python3 - <<'PY'
 import re
-p = 'update.sh'
-s = open(p, encoding='utf-8').read()
-pattern = r'( *)rm \$\{xui_folder\}/bin/xray-linux-\$\(arch\) -f > /dev/null 2>&1'
-replacement = (
+with open("update.sh", "r", encoding="utf-8") as f:
+    s = f.read()
+pattern = r'( *)rm -f "\$\{xui_folder\}/bin/xray-linux-\$\(arch\)" > /dev/null 2>&1'
+repl = (
     r'\1if [[ ! -f "${xui_folder}/bin/xray-linux-$(arch)" ]]; then\n'
-    r'\1    rm ${xui_folder}/bin/xray-linux-$(arch) -f > /dev/null 2>&1\n'
+    r'\1    rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1\n'
     r'\1fi'
 )
-s2, count = re.subn(pattern, replacement, s)
-if count > 0:
-    open(p, 'w', encoding='utf-8').write(s2)
-    print(f"OK: update.sh пропатчен ({count} совпад.) — ядро не удаляется, если уже есть")
-else:
-    print("SKIP: паттерн не найден (возможно, уже пропатчен)")
-PYEOF
+s2, n = re.subn(pattern, repl, s, count=1)
+assert n == 1, f"Pattern 7/8 matched {n} times"
+with open("update.sh", "w", encoding="utf-8") as f:
+    f.write(s2)
+PY
+    echo "  -> патч 7/8 применён"
   fi
 fi
 
-# ---------- 8. Патч update.sh: сохранить выбранное ядро при распаковке ----------
 echo "[8/8] Патчим update.sh: сохраняем ядро при распаковке архива..."
-if [[ -f "update.sh" ]]; then
+if [[ -f update.sh ]]; then
   if grep -q 'xray-linux-\$(arch)\.saved' update.sh; then
-    echo "SKIP: update.sh уже пропатчен (сохранение ядра при распаковке)"
+    echo "  -> update.sh уже пропатчен (8/8)"
   else
-    python3 - <<'PYEOF'
-p = 'update.sh'
-with open(p, encoding='utf-8') as f:
+    python3 - <<'PY'
+with open("update.sh", "r", encoding="utf-8") as f:
     lines = f.readlines()
 
 out = []
-patched = False
-i = 0
-while i < len(lines):
-    line = lines[i]
-    if 'tar zxvf x-ui-linux-$(arch).tar.gz' in line and not patched:
+patched_save = False
+patched_restore = False
+for line in lines:
+    if not patched_save and 'echo -e "${green}Installing new x-ui version...${plain}"' in line:
         indent = line[:len(line) - len(line.lstrip())]
-        # 1. Сохранение — ПЕРЕД tar
-        out.append(f'{indent}# Сохраняем текущее ядро (чтобы архив не перезаписал выбранное)\n')
         out.append(f'{indent}if [[ -f "${{xui_folder}}/bin/xray-linux-$(arch)" ]]; then\n')
         out.append(f'{indent}    cp "${{xui_folder}}/bin/xray-linux-$(arch)" "/tmp/xray-linux-$(arch).saved"\n')
         out.append(f'{indent}fi\n')
-        # 2. Сам tar
-        out.append(line)
-        # 3. Пропускаем блок проверки $? — он идёт следом в оригинале:
-        #    if [[ $? -ne 0 ]]; then ... fi
-        #    Находим его и копируем как есть.
-        i += 1
-        # Копируем строки до закрывающего fi проверки $?
-        check_indent = None
-        while i < len(lines):
-            cur = lines[i]
-            out.append(cur)
-            if cur.strip().startswith('if [[ $? -ne 0 ]]; then'):
-                check_indent = cur[:len(cur) - len(cur.lstrip())]
-            if check_indent is not None and cur.strip() == 'fi':
-                # Нашли конец блока проверки $? — выходим
-                i += 1
-                break
-            i += 1
-        # 4. Восстановление — ПОСЛЕ проверки $?
-        out.append(f'{indent}# Восстанавливаем сохранённое ядро (архив мог его перезаписать)\n')
+        patched_save = True
+    out.append(line)
+    if not patched_restore and 'cd "${xui_folder}" || _fail' in line:
+        indent = line[:len(line) - len(line.lstrip())]
         out.append(f'{indent}if [[ -f "/tmp/xray-linux-$(arch).saved" ]]; then\n')
         out.append(f'{indent}    cp "/tmp/xray-linux-$(arch).saved" "${{xui_folder}}/bin/xray-linux-$(arch)"\n')
         out.append(f'{indent}    chmod +x "${{xui_folder}}/bin/xray-linux-$(arch)"\n')
         out.append(f'{indent}    rm -f "/tmp/xray-linux-$(arch).saved"\n')
         out.append(f'{indent}fi\n')
-        patched = True
-        continue
-    out.append(line)
-    i += 1
+        patched_restore = True
 
-if patched:
-    with open(p, 'w', encoding='utf-8') as f:
-        f.writelines(out)
-    print("OK: update.sh пропатчен — ядро сохраняется при распаковке (правильный порядок)")
-else:
-    print("WARN: строка tar zxvf не найдена")
-PYEOF
+assert patched_save and patched_restore, f"Patch 8/8 failed: save={patched_save}, restore={patched_restore}"
+with open("update.sh", "w", encoding="utf-8") as f:
+    f.writelines(out)
+PY
+    echo "  -> патч 8/8 применён"
   fi
 fi
-
-echo "[9/9] Патчим tgbot/screen.go: отключаем чёрный квадрат и баннеры в боте..."
-SCREEN_GO="internal/web/service/tgbot/screen.go"
-if [[ -f "$SCREEN_GO" ]]; then
-  if grep -q "PATCHED: no bot screen art" "$SCREEN_GO"; then
-    echo "SKIP: $SCREEN_GO уже пропатчен (баннеры бота отключены)"
-  else
-    python3 -c '
-p = "internal/web/service/tgbot/screen.go"
-text = open(p, encoding="utf-8").read()
-old = """func (t *Tgbot) attachArt(sc *screen) {
-\t// A stale cache is refreshed off the render path, so a picture uploaded to
-\t// @BotFather shows up without a panel restart and no screen waits on it.
-\tt.ensureScreenArt()
-\tsc.hasPhoto = true
-\tif id, ok := artFileID(sc.kind); ok {
-\t\tsc.photo = id
-\t\treturn
-\t}
-\tsc.photo = ""
-}"""
-new = """func (t *Tgbot) attachArt(sc *screen) {
-\t// PATCHED: no bot screen art
-\tsc.hasPhoto = false
-\tsc.photo = ""
-}"""
-assert old in text, "attachArt signature not found in screen.go"
-open(p, "w", encoding="utf-8").write(text.replace(old, new, 1))
-print("OK: patched attachArt in", p)
-'
-  fi
-fi
-
-
-echo ""
-echo "[9/9] Патчим tgbot/screen.go: отключаем чёрный квадрат и баннеры в боте..."
-SCREEN_GO="internal/web/service/tgbot/screen.go"
-if [[ -f "$SCREEN_GO" ]]; then
-  if grep -q "PATCHED: no bot screen art" "$SCREEN_GO"; then
-    echo "SKIP: $SCREEN_GO уже пропатчен (баннеры бота отключены)"
-  else
-    python3 -c '
-p = "internal/web/service/tgbot/screen.go"
-text = open(p, encoding="utf-8").read()
-old = """func (t *Tgbot) attachArt(sc *screen) {
-\t// A stale cache is refreshed off the render path, so a picture uploaded to
-\t// @BotFather shows up without a panel restart and no screen waits on it.
-\tt.ensureScreenArt()
-\tsc.hasPhoto = true
-\tif id, ok := artFileID(sc.kind); ok {
-\t\tsc.photo = id
-\t	return
-\t}
-\tsc.photo = ""
-}"""
-new = """func (t *Tgbot) attachArt(sc *screen) {
-\t// PATCHED: no bot screen art
-\tsc.hasPhoto = false
-\tsc.photo = ""
-}"""
-assert old in text, "attachArt signature not found in screen.go"
-open(p, "w", encoding="utf-8").write(text.replace(old, new, 1))
-print("OK: patched attachArt in", p)
-'
-  fi
-fi
-
-echo "==> Готово. Проверьте:"
-echo "    git status"
-echo "    git diff --stat"
-echo ""
-echo "Если всё устраивает:"
-echo "    git add -A"
-echo "    git commit --no-verify -m 'chore: strip ads and donations'"
 
 # Удаляем маршрут /sponsors и его описание из OpenAPI после мержа upstream
 if [[ -f internal/web/controller/index.go ]]; then

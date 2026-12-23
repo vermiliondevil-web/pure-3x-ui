@@ -94,6 +94,7 @@ jobs:
       - name: Remove upstream CI (fork strips sponsor code)
         run: |
           rm -f .github/workflows/docs-ci.yml
+          rm -f .github/workflows/mutation.yml
           # Upstream добавил ci.yml, который требует наличия рекламного
           # кода (sponsor.go с полями Until/Logo/Link, роут /sponsors в
           # endpoints.ts, файл claude-pr-review.yml). Мы их намеренно

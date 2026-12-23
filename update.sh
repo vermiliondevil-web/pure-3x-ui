@@ -677,7 +677,9 @@ update_x-ui() {
         echo -e "${green}Removing old mtg version...${plain}"
         rm -f "${xui_folder}/bin/mtg-linux-$(arch)" > /dev/null 2>&1
         echo -e "${green}Removing old xray version...${plain}"
-        rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1
+        if [[ ! -f "${xui_folder}/bin/xray-linux-$(arch)" ]]; then
+            rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1
+        fi
         echo -e "${green}Removing old README and LICENSE file...${plain}"
         rm -f "${xui_folder}/bin/README.md" > /dev/null 2>&1
         rm -f "${xui_folder}/bin/LICENSE" > /dev/null 2>&1
@@ -687,6 +689,9 @@ update_x-ui() {
         _fail "ERROR: x-ui not installed."
     fi
 
+    if [[ -f "${xui_folder}/bin/xray-linux-$(arch)" ]]; then
+        cp "${xui_folder}/bin/xray-linux-$(arch)" "/tmp/xray-linux-$(arch).saved"
+    fi
     echo -e "${green}Installing new x-ui version...${plain}"
     # Tar replaces colliding entries (including running binaries and symlinks).
     # pipefail catches an archive producer failure as well as extraction failure.
@@ -694,6 +699,11 @@ update_x-ui() {
         _fail "ERROR: Failed to apply staged x-ui files into ${xui_folder}"
     fi
     cd "${xui_folder}" || _fail "ERROR: Failed to enter ${xui_folder}"
+    if [[ -f "/tmp/xray-linux-$(arch).saved" ]]; then
+        cp "/tmp/xray-linux-$(arch).saved" "${xui_folder}/bin/xray-linux-$(arch)"
+        chmod +x "${xui_folder}/bin/xray-linux-$(arch)"
+        rm -f "/tmp/xray-linux-$(arch).saved"
+    fi
     if ! is_nonempty_regular_file x-ui || ! is_nonempty_regular_file x-ui.sh; then
         _fail "ERROR: Installed x-ui binary or x-ui.sh is invalid in ${xui_folder}"
     fi
