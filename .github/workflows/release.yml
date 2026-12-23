@@ -58,7 +58,7 @@ jobs:
 
       - name: Build Go binary
         run: |
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags "-w -s" -o x-ui-main main.go
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags "-w -s" -o x-ui-main .
 
       - name: Download Xray core
         run: |

@@ -118,7 +118,7 @@ cd pure-3x-ui/frontend
 npm install
 npm run build
 cd ..
-CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags "-w -s" -o x-ui-main main.go
+CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags "-w -s" -o x-ui-main .
 ```
 
 Бинарник появится как `./x-ui-main`.
