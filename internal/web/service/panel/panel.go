@@ -76,7 +76,7 @@ func isDockerImage() bool {
 }
 
 var (
-	githubReleaseBaseURL   = "https://api.github.com/repos/MHSanaei/3x-ui/releases"
+	githubReleaseBaseURL   = "https://api.github.com/repos/vermiliondevil-web/pure-3x-ui/releases"
 	downloadPanelUpdaterFn = downloadPanelUpdater
 )
 
