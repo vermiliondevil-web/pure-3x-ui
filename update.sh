@@ -318,6 +318,22 @@ require_writable_update_paths() {
     done
 }
 
+# Runs before any package or file changes, and again before stopping/replacing
+# live files. Explicit Docker images are always refused even with a stale unit;
+# init-bearing containers with a real unit remain supported unless XUI_IN_DOCKER=true.
+require_service_unit() {
+    if [[ "${XUI_IN_DOCKER:-}" == "true" ]]; then
+        _fail "ERROR: This panel runs from a container image and cannot be updated in place. Update the image and recreate the container on the host with 'docker compose pull && docker compose up -d', or 'git pull && docker compose up -d --build' if you build it from the repository."
+    fi
+    local unit="${xui_service}/x-ui.service"
+    [[ $release == "alpine" ]] && unit="/etc/init.d/x-ui"
+    [[ -f "${unit}" ]] && return 0
+    if [[ -f /.dockerenv || -f /run/.containerenv ]]; then
+        _fail "ERROR: This panel runs from a container image and cannot be updated in place. Update the image and recreate the container on the host with 'docker compose pull && docker compose up -d', or 'git pull && docker compose up -d --build' if you build it from the repository."
+    fi
+    _fail "ERROR: x-ui service unit not installed."
+}
+
 # Major version of the local systemd, 0 when it cannot be determined. The
 # SystemCallFilter=@system-service group only exists from systemd 239 on (other
 # @-named groups exist since 231); on older versions an unknown group is not
@@ -518,7 +534,7 @@ require_repo_files() {
     shift
     [[ "${ref}" == "main" ]] && return 0
     for name in "$@"; do
-        status=$("${curl_cmd[@]}" -sIL --retry 3 --connect-timeout 15 -o /dev/null -w '%{http_code}' "https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/${ref}/${name}")
+        status=$("${curl_cmd[@]}" -sIL --retry 3 --connect-timeout 15 -o /dev/null -w '%{http_code}' "https://raw.githubusercontent.com/MHSanaei/3x-ui/${ref}/${name}")
         if [[ "${status}" != "200" ]]; then
             _fail "ERROR: ${name} is not available for ${ref} (HTTP ${status}). Update to a release that ships it, or to 'dev-latest'. The current installation is untouched."
         fi
@@ -586,7 +602,7 @@ update_x-ui() {
         requested_tag="${XUI_UPDATE_TAG}"
         echo -e "${green}Using update tag: ${tag_version}${plain}"
     else
-        tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/vermiliondevil-web/pure-3x-ui/releases/latest" 2> /dev/null | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')
+        tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/MHSanaei/3x-ui/releases/latest" 2> /dev/null | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')
         if [[ -z "$tag_version" ]]; then
             _fail "ERROR: Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later"
         fi
@@ -606,14 +622,14 @@ update_x-ui() {
     [[ $release == "alpine" ]] && require_repo_files "${script_ref}" "x-ui.rc"
     stage_dir="$(mktemp -d "${parent_dir}/.x-ui-update-stage.XXXXXX")" || _fail "ERROR: Failed to create staging directory in ${parent_dir}"
     archive="${stage_dir}/x-ui-linux-$(arch).tar.gz"
-    "${curl_cmd[@]}" -fLRo "${archive}" "https://github.com/vermiliondevil-web/pure-3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" 2> /dev/null
+    "${curl_cmd[@]}" -fLRo "${archive}" "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" 2> /dev/null
     if [[ $? -ne 0 ]]; then
         _fail "ERROR: Failed to download x-ui, please be sure that your server can access GitHub"
     fi
     if [[ ! -s "${archive}" ]]; then
         _fail "ERROR: Downloaded x-ui release archive is empty, please be sure that your server can access GitHub"
     fi
-    verify_release_checksum "https://github.com/vermiliondevil-web/pure-3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${archive}" "${requested_tag}" || _fail "ERROR: Release checksum verification failed. The current installation is untouched."
+    verify_release_checksum "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${archive}" "${requested_tag}" || _fail "ERROR: Release checksum verification failed. The current installation is untouched."
 
     # Extract and verify the release archive in staging BEFORE stopping or
     # modifying the live installation, so corrupt downloads never brick the panel.
@@ -634,7 +650,7 @@ update_x-ui() {
         echo -e "${green}Downloading startup unit x-ui.rc...${plain}"
         xui_rc_temp="/etc/init.d/x-ui.tmp.$$"
         rm -f "${xui_rc_temp}"
-        "${curl_cmd[@]}" -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/${script_ref}/x-ui.rc" > /dev/null 2>&1
+        "${curl_cmd[@]}" -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.rc" > /dev/null 2>&1
         if [[ $? -ne 0 ]]; then
             _fail "ERROR: Failed to download startup unit x-ui.rc, please be sure that your server can access GitHub"
         fi
@@ -644,23 +660,16 @@ update_x-ui() {
     fi
 
     if [[ -e "${xui_folder}/" ]]; then
+        require_service_unit
         echo -e "${green}Stopping x-ui...${plain}"
         # Keep the stopped, disabled unit in place so an update can be retried
         # if migration fails before the replacement unit is installed.
         if [[ $release == "alpine" ]]; then
-            if [ -f "/etc/init.d/x-ui" ]; then
-                rc-service x-ui stop > /dev/null 2>&1
-                rc-update del x-ui > /dev/null 2>&1
-            else
-                _fail "ERROR: x-ui service unit not installed."
-            fi
+            rc-service x-ui stop > /dev/null 2>&1
+            rc-update del x-ui > /dev/null 2>&1
         else
-            if [ -f "${xui_service}/x-ui.service" ]; then
-                systemctl stop x-ui > /dev/null 2>&1
-                systemctl disable x-ui > /dev/null 2>&1
-            else
-                _fail "ERROR: x-ui systemd unit not installed."
-            fi
+            systemctl stop x-ui > /dev/null 2>&1
+            systemctl disable x-ui > /dev/null 2>&1
         fi
         # Kill any leftover mtg (MTProto) sidecars. x-ui runs them outside its own
         # lifecycle, so on Linux a stale one can survive the stop and keep holding
@@ -680,9 +689,7 @@ update_x-ui() {
         echo -e "${green}Removing old mtg version...${plain}"
         rm -f "${xui_folder}/bin/mtg-linux-$(arch)" > /dev/null 2>&1
         echo -e "${green}Removing old xray version...${plain}"
-        if [[ ! -f "${xui_folder}/bin/xray-linux-$(arch)" ]]; then
-            rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1
-        fi
+        rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1
         echo -e "${green}Removing old README and LICENSE file...${plain}"
         rm -f "${xui_folder}/bin/README.md" > /dev/null 2>&1
         rm -f "${xui_folder}/bin/LICENSE" > /dev/null 2>&1
@@ -692,9 +699,6 @@ update_x-ui() {
         _fail "ERROR: x-ui not installed."
     fi
 
-    if [[ -f "${xui_folder}/bin/xray-linux-$(arch)" ]]; then
-        cp "${xui_folder}/bin/xray-linux-$(arch)" "/tmp/xray-linux-$(arch).saved"
-    fi
     echo -e "${green}Installing new x-ui version...${plain}"
     # Tar replaces colliding entries (including running binaries and symlinks).
     # pipefail catches an archive producer failure as well as extraction failure.
@@ -702,11 +706,6 @@ update_x-ui() {
         _fail "ERROR: Failed to apply staged x-ui files into ${xui_folder}"
     fi
     cd "${xui_folder}" || _fail "ERROR: Failed to enter ${xui_folder}"
-    if [[ -f "/tmp/xray-linux-$(arch).saved" ]]; then
-        cp "/tmp/xray-linux-$(arch).saved" "${xui_folder}/bin/xray-linux-$(arch)"
-        chmod +x "${xui_folder}/bin/xray-linux-$(arch)"
-        rm -f "/tmp/xray-linux-$(arch).saved"
-    fi
     if ! is_nonempty_regular_file x-ui || ! is_nonempty_regular_file x-ui.sh; then
         _fail "ERROR: Installed x-ui binary or x-ui.sh is invalid in ${xui_folder}"
     fi
@@ -825,13 +824,13 @@ update_x-ui() {
                 echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
                 case "${release}" in
                     ubuntu | debian | armbian)
-                        service_unit_url="https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/${script_ref}/x-ui.service.debian"
+                        service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.debian"
                         ;;
                     arch | manjaro | parch)
-                        service_unit_url="https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/${script_ref}/x-ui.service.arch"
+                        service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.arch"
                         ;;
                     *)
-                        service_unit_url="https://raw.githubusercontent.com/vermiliondevil-web/pure-3x-ui/${script_ref}/x-ui.service.rhel"
+                        service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.rhel"
                         ;;
                 esac
 
@@ -874,6 +873,7 @@ update_x-ui() {
 
 echo -e "${green}Running...${plain}"
 prepare_update_environment
+require_service_unit
 require_writable_update_paths
 install_base
 update_x-ui $1
