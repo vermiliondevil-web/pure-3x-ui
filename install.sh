@@ -319,10 +319,12 @@ ip_ssl_enable_openrc_cron() {
 
 # The public paths always resolve through one generation pointer after migration.
 ip_ssl_link() {
-    local state="$1" target="$2" link="$3"
-    rm -f -- "$state/pending/link" &&
-        ln -s -- "$target" "$state/pending/link" &&
-        mv -Tf -- "$state/pending/link" "$link"
+    # Stage beside current so uutils mv sees both relative links as directories.
+    local staged="$1/pending-link" target="$2" link="$3"
+    [[ ! -d "$link" || -L "$link" ]] || return 1
+    rm -f -- "$staged" &&
+        ln -s -- "$target" "$staged" &&
+        mv -Tf -- "$staged" "$link"
 }
 
 ip_ssl_lock() {
@@ -481,7 +483,7 @@ ip_ssl_recover() {
         return 1
     fi
     # Remove the journal from the recovery path before deleting any of its files.
-    if ! rm -f -- "$state/staging/fullchain.pem" "$state/staging/privkey.pem" ||
+    if ! rm -f -- "$state/pending-link" "$state/staging/fullchain.pem" "$state/staging/privkey.pem" ||
         ! mv -T -- "$pending" "$state/pending-cleanup"; then
         printf 'Could not detach the IP certificate journal at %s\n' "$pending" >&2
         return 1
@@ -710,6 +712,12 @@ ip_ssl_write_runner() {
     fi
     rm -f -- "$temp" || printf 'Could not remove incomplete renewal helper %s\n' "$temp" >&2
     return 1
+}
+
+# The renewal job runs the helpers it was written with, so an update has to rewrite it.
+ip_ssl_refresh_runner() {
+    local state="$1/.xui-ip-ssl"
+    [[ ! -f "$state/renew-v1" ]] || ip_ssl_write_runner "$state"
 }
 
 ip_ssl_issue_and_install() (
@@ -2307,6 +2315,8 @@ install_x-ui() {
         exit 1
     fi
     setup_fail2ban "$fail2ban_mode"
+    ip_ssl_refresh_runner /root/cert/ip ||
+        echo -e "${yellow}The IP certificate renewal job could not be refreshed. Issue the certificate again from the SSL menu.${plain}"
 
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then

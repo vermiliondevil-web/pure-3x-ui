@@ -60,7 +60,13 @@ import {
 } from '@/lib/xray/inbound-tls-defaults';
 import { MASQUE_DEFAULT_PATH } from '@/schemas/protocols/stream/masque';
 import { NODE_ELIGIBLE_PROTOCOLS } from '@/lib/xray/node-protocols';
-import { VLESS_AUTH_LABEL_KEYS, vlessEncryptionAuthKind } from '@/lib/xray/vless-encryption';
+import {
+  VLESS_AUTH_LABEL_KEYS,
+  setVlessEncryptionRttMode,
+  vlessEncryptionAuthKind,
+  vlessEncryptionRttMode,
+  type VlessRttMode,
+} from '@/lib/xray/vless-encryption';
 import { SniffingSchema } from '@/schemas/primitives/sniffing';
 import { TcpStreamSettingsSchema } from '@/schemas/protocols/stream/tcp';
 import { KcpStreamSettingsSchema } from '@/schemas/protocols/stream/kcp';
@@ -117,7 +123,7 @@ const SHARE_ADDR_HOSTNAME_RE =
 
 function inboundPopupContainer(trigger?: HTMLElement): HTMLElement {
   return (
-    trigger?.closest<HTMLElement>('.ant-modal-body') ?? trigger?.parentElement ?? document.body
+    trigger?.closest<HTMLElement>('.ant-modal-container') ?? trigger?.parentElement ?? document.body
   );
 }
 
@@ -278,11 +284,13 @@ export default function InboundFormModal({
   const [scanResult, setScanResult] = useState<RealityScanResult | null>(null);
   const [formSession, setFormSession] = useState(0);
   const [activeTab, setActiveTab] = useState('basic');
+  const wNodeId = useWatch({ control, name: 'nodeId' }) ?? null;
   const {
     fallbacks,
     hasStoredFallbacks,
     fallbacksLoaded,
     fallbackChildOptions,
+    fallbackOptionsFor,
     loadFallbacks,
     saveFallbacks,
     addFallback,
@@ -290,7 +298,7 @@ export default function InboundFormModal({
     removeFallback,
     moveFallback,
     addAllFallbacks,
-  } = useInboundFallbacks(dbInbound, dbInbounds);
+  } = useInboundFallbacks(dbInbound, dbInbounds, availableNodes, wNodeId);
 
   const selectableNodes = (availableNodes || []).filter((n) => n.enable);
   const protocol = (useWatch({ control, name: 'protocol' }) ?? '') as string;
@@ -332,7 +340,6 @@ export default function InboundFormModal({
   const wPort = useWatch({ control, name: 'port' });
   const wListen = (useWatch({ control, name: 'listen' }) ?? '') as string;
   const isUdsListen = wListen.startsWith('/') || wListen.startsWith('@');
-  const wNodeId = useWatch({ control, name: 'nodeId' }) ?? null;
   const shareAddrStrategy = useWatch({ control, name: 'shareAddrStrategy' }) ?? 'node';
   const wTag = (useWatch({ control, name: 'tag' }) ?? '') as string;
   const wSsNetwork = useWatch({ control, name: 'settings.network' });
@@ -445,7 +452,7 @@ export default function InboundFormModal({
     return false;
   };
 
-  const getNewVlessEnc = async (authId: string) => {
+  const getNewVlessEnc = async (authId: string, rttMode: VlessRttMode) => {
     if (!authId) return;
     setSaving(true);
     try {
@@ -457,10 +464,16 @@ export default function InboundFormModal({
       const block = (obj.auths || []).find((a) => matchesVlessAuth(a, authId));
       if (!block) return;
       setV('settings.decryption', block.decryption);
-      setV('settings.encryption', block.encryption);
+      setV('settings.encryption', setVlessEncryptionRttMode(block.encryption, rttMode));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleChangeVlessRttMode = (mode: VlessRttMode) => {
+    const enc = typeof vlessEncryption === 'string' ? vlessEncryption : '';
+    const updated = setVlessEncryptionRttMode(enc, mode);
+    if (updated !== enc) setV('settings.encryption', updated);
   };
 
   const clearVlessEnc = () => {
@@ -468,14 +481,14 @@ export default function InboundFormModal({
     setV('settings.encryption', 'none');
   };
 
-  const vlessAuthKind = vlessEncryptionAuthKind(
-    typeof vlessEncryption === 'string' ? vlessEncryption : '',
-  );
+  const vlessEncStr = typeof vlessEncryption === 'string' ? vlessEncryption : '';
+  const vlessAuthKind = vlessEncryptionAuthKind(vlessEncStr);
+  const vlessRttMode = vlessEncryptionRttMode(vlessEncStr);
   const selectedVlessAuth = (() => {
-    const enc = typeof vlessEncryption === 'string' ? vlessEncryption : '';
-    if (!enc || enc === 'none') return 'None';
+    if (!vlessEncStr || vlessEncStr === 'none') return 'None';
     if (!vlessAuthKind) return t('pages.inbounds.vlessAuthCustom');
-    return t(VLESS_AUTH_LABEL_KEYS[vlessAuthKind]);
+    const base = t(VLESS_AUTH_LABEL_KEYS[vlessAuthKind]);
+    return vlessRttMode ? `${base}, ${vlessRttMode}` : base;
   })();
 
   useEffect(() => {
@@ -860,7 +873,15 @@ export default function InboundFormModal({
         </span>
       </Form.Item>
 
-      <FormField name="trafficReset" label={t('pages.inbounds.periodicTrafficResetTitle')}>
+      <FormField
+        name="trafficReset"
+        label={t('pages.inbounds.periodicTrafficResetTitle')}
+        extra={
+          mode === 'edit' && dbInbound?.nodeId == null && dbInbound?.trafficResetZone
+            ? t('pages.inbounds.trafficResetZoneHint', { zone: dbInbound.trafficResetZone })
+            : undefined
+        }
+      >
         <NativeSelect
           options={TRAFFIC_RESETS.map((r) => ({
             value: r,
@@ -917,6 +938,7 @@ export default function InboundFormModal({
       canAdd={isFallbackHost && fallbacksLoaded}
       fallbacks={fallbacks}
       fallbackChildOptions={fallbackChildOptions}
+      fallbackOptionsFor={fallbackOptionsFor}
       addFallback={addFallback}
       updateFallback={updateFallback}
       removeFallback={removeFallback}
@@ -959,12 +981,14 @@ export default function InboundFormModal({
           saving={saving}
           selectedVlessAuth={selectedVlessAuth}
           vlessAuthKind={vlessAuthKind}
+          vlessRttMode={vlessRttMode}
           visionCapable={canEnableTlsFlow({
             protocol,
             settings: { decryption: vlessDecryption, encryption: vlessEncryption },
             streamSettings: { network, security },
           })}
           getNewVlessEnc={getNewVlessEnc}
+          onChangeVlessRttMode={handleChangeVlessRttMode}
           clearVlessEnc={clearVlessEnc}
         />
       )}
@@ -1328,6 +1352,7 @@ export default function InboundFormModal({
       >
         <FormProvider {...methods}>
           <Form
+            className="compact-form"
             colon={false}
             labelCol={{ sm: { span: 8 } }}
             wrapperCol={{ sm: { span: 14 } }}
