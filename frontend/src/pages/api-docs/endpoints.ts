@@ -245,8 +245,10 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/logout',
-        summary: 'Clear the session cookie. Requires the CSRF header for browser sessions.',
+        summary:
+          'End this session: every copy of its cookie stops working, other logins stay signed in. If that cannot be recorded, the answer is a failure and the session goes on. Requires the CSRF header for browser sessions.',
         response: '{\n  "success": true\n}',
+        errorResponse: '{\n  "success": false,\n  "msg": "Something went wrong"\n}',
       },
       {
         method: 'GET',
@@ -1510,7 +1512,7 @@ export const sections: readonly Section[] = [
             name: 'search',
             in: 'query',
             type: 'string',
-            desc: 'Match email and either comment (with a source) or group.',
+            desc: 'Match email or comment, and also group when there is no source.',
             optional: true,
           },
           {
@@ -1563,7 +1565,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/clients/list/paged',
         summary:
-          'Filter, sort, and paginate clients on the server. Each item is a slim row (no uuid/password/auth/flow/security/reverse/tgId) so the clients page can ship 25-ish rows in a few KB instead of the full table. The response also includes a summary computed across the full DB row set so dashboard counters stay stable as the user paginates or filters: the *Count fields are exact, while the email arrays beside them stop at 200 entries so the payload does not grow with the panel. Page size capped at 200; fetch /get/:email to obtain the full per-client payload for an edit/info modal.',
+          'Filter, sort, and paginate clients on the server. Each item is a slim row (no uuid/password/auth/flow/security/reverse/tgId) so the clients page can ship 25-ish rows in a few KB instead of the full table. The response also includes a summary computed across the full DB row set so dashboard counters stay stable as the user paginates or filters: the *Count fields are exact, while the email arrays beside them stop at 200 entries so the payload does not grow with the panel. Page size capped at 200; fetch /get/:email to obtain the full per-client payload for an edit/info modal. As in /list, `id` is the row number of the client, not its UUID. The routes that write a client ignore a numeric `id`, so an edited row can be sent back to POST /panel/api/clients/update/:email.',
         params: [
           {
             name: 'page',
@@ -3959,7 +3961,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/xray/geodata/files',
         summary:
-          'List the geo databases (.dat files) in the Xray asset folder, with the layout detected from their contents, size, modification time and category count. A database that fails to parse is still listed, with the reason in "error".',
+          'List the geo databases (.dat files) in the Xray asset folder, with the layout detected from their contents, size, modification time and category count. A database that fails to parse is still listed, with the reason in "error". "caseInsensitive" is true when the server opens the file whatever letter case its name is typed in, as on Windows.',
       },
       {
         method: 'GET',
